@@ -44,7 +44,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -273,10 +273,12 @@ fun ReleaseNotesScreen(
                             var rotation by remember { mutableFloatStateOf(0f) }
 
                             LaunchedEffect(Unit) {
-                                var lastFrame = withFrameNanos { it }
+                                // An endless animation: the infinite-animation frame clock lets the
+                                // system (and tests) pause it instead of rendering every frame forever.
+                                var lastFrame = withInfiniteAnimationFrameNanos { it }
 
                                 while (true) {
-                                    val frame = withFrameNanos { it }
+                                    val frame = withInfiniteAnimationFrameNanos { it }
 
                                     val dt = (frame - lastFrame) / 1_000_000_000f
                                     lastFrame = frame

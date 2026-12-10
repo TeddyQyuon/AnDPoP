@@ -101,8 +101,13 @@ class EveryScreenOpensTest(private val name: String, private val screen: Screen)
         }
 
         compose.runOnIdle { assertEquals("$name should be showing", screen, stack.last()) }
-        compose.runOnIdle { backDispatcher!!.onBackPressed() }
-        compose.waitForIdle()
+        // Some screens step back inside themselves first (the log-in page returns to the profile).
+        repeat(3) {
+            if (stack.size > 1) {
+                compose.runOnIdle { backDispatcher!!.onBackPressed() }
+                compose.waitForIdle()
+            }
+        }
         compose.onRoot().assertExists()
         compose.runOnIdle { assertEquals("Back from $name", listOf(Screen.Dashboard), stack.toList()) }
     }
