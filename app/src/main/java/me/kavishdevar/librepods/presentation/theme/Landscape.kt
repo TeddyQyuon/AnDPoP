@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
@@ -117,10 +118,14 @@ internal class Landscape(context: Context, val owner: String) {
         photoAccess.withLock {
             revision++
             withContext(Dispatchers.IO) { file.delete() }
-            crop = Framing()
-            photo = null
-            if (scene == Scene.Photo) scene = Scene.Fjord
-            prefs.edit().remove("z").remove("x").remove("y").putString("scene", scene.name).apply()
+            val nextScene = if (scene == Scene.Photo) Scene.Fjord else scene
+            prefs.edit().remove("z").remove("x").remove("y").putString("scene", nextScene.name).apply()
+            // Observers must never see an active Photo scene without its bitmap.
+            Snapshot.withMutableSnapshot {
+                scene = nextScene
+                crop = Framing()
+                photo = null
+            }
         }
     }
 }

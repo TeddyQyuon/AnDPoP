@@ -122,6 +122,11 @@ class WallpaperRegressionTest {
             compose.onNode(hasText(context.getString(R.string.scene_remove)) and hasClickAction()).performClick()
             compose.waitUntil(10_000) { art.photo == null }
             assertEquals(Scene.Fjord, art.scene)
+            assertEquals(Framing(), art.crop)
+            val reopened = Landscape(context, art.owner)
+            assertEquals(Scene.Fjord, reopened.scene)
+            runBlocking { reopened.load() }
+            assertNull(reopened.photo)
             assertTrue(input.length() > 0)
         } finally {
             runBlocking { art.remove() }
