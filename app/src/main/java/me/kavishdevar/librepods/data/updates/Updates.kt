@@ -11,7 +11,7 @@ val update2_0_0 = listOf(
         titleRes = R.string.andpop_release_2_title,
         descriptionRes = R.string.andpop_release_2_body,
         demoComposeable = @Composable {
-            EqualizerScreen(state = demoState, setCustomEqEnabled = {}, setCustomEq = { _, _, _ -> })
+            EqualizerScreen(state = demoState, setCustomEqEnabled = {}, setCustomEq = { _, _, _ -> true })
         },
     ),
 )
