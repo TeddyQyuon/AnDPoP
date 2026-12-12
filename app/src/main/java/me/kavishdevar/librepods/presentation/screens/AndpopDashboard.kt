@@ -14,7 +14,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import me.kavishdevar.librepods.presentation.theme.LandscapeLayer
+import me.kavishdevar.librepods.presentation.theme.LocalLandscape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,11 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -204,25 +203,13 @@ internal fun DashboardContent(
     }
     val batteryVisible = showBattery && battery.isNotEmpty()
     val blur by animateDpAsState(if (batteryVisible) 12.dp else 0.dp, label = "Battery details blur")
-    val glow = palette.glow
+    val scroll = rememberScrollState()
 
-    Box(
-        Modifier.fillMaxSize().background(palette.bg)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(glow.copy(alpha = 0.75f), Color.Transparent),
-                        center = Offset(size.width / 2f, -size.height * 0.06f),
-                        radius = size.width * 1.05f,
-                    ),
-                )
-            }
-            .blur(blur)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    Box(Modifier.fillMaxSize().blur(blur), contentAlignment = Alignment.TopCenter) {
+        LandscapeLayer(hero = true, scroll = scroll.value)
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.widthIn(max = 560.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         ) {
             DashboardTopBar(onAccount, onAppSettings, accountInitials)
@@ -246,6 +233,7 @@ internal fun DashboardContent(
                         title = if (connected) state.deviceName.ifBlank { model?.displayName ?: stringResource(R.string.andpop_airpods_fallback) }
                             else state.deviceName.ifBlank { stringResource(R.string.andpop_pair_title) },
                         model = model,
+                        rename = if (connected) ({ onDeviceControl(DashboardDeviceControl.Rename) }) else null,
                         status = when {
                             connected -> Triple(stringResource(R.string.andpop_connected), PillTone.Success, false)
                             reconnecting -> Triple(stringResource(R.string.andpop_connecting), PillTone.Neutral, true)
@@ -265,6 +253,7 @@ internal fun DashboardContent(
                             Spacer(Modifier.height(12.dp))
                         }
                     }
+                    DashboardTools(connected, Capability.LISTENING_MODE in state.capabilities, onDeviceControl)
                     if (connected) {
                         if (Capability.LISTENING_MODE in state.capabilities) {
                             DashboardListeningModes(state, onSelectMode)
@@ -295,6 +284,10 @@ internal fun DashboardContent(
             deviceName = state.deviceName,
             model = model,
             items = battery,
+            onHistory = {
+                showBattery = false
+                onDeviceControl(DashboardDeviceControl.History)
+            },
             onDismiss = { showBattery = false },
         )
     }
@@ -370,22 +363,36 @@ private fun DashboardTopBar(
 private fun HeroCard(
     title: String,
     model: AirPodsBase?,
+    rename: (() -> Unit)?,
     status: Triple<String, PillTone, Boolean>,
     content: @Composable () -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
     val shape = RoundedCornerShape(28.dp)
-    val top = lerp(palette.s1, palette.pc, 0.48f)
+    val landscape = LocalLandscape.current
+    val glass = landscape?.opacity ?: .35f
+    val contrast = if (landscape?.scene == me.kavishdevar.librepods.presentation.theme.Scene.Photo) .72f else .32f
+    val alpha = contrast + (1f - contrast) * glass
     Column(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(0f to top, 0.7f to palette.s1))
+            .background(palette.s1.copy(alpha = alpha))
             .border(1.dp, palette.on.copy(alpha = 0.07f), shape)
             .padding(start = 16.dp, end = 12.dp, top = 18.dp, bottom = 4.dp),
     ) {
         Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, Modifier.semantics { heading() }, color = palette.on, style = AndpopType.title)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .then(if (rename != null) Modifier.clickable(onClick = rename) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(title, Modifier.weight(1f, fill = false).semantics { heading() },
+                    color = palette.on, style = AndpopType.title, textAlign = TextAlign.Center)
+                if (rename != null) Icon(AndpopIcons.ChevronRight, null, Modifier.size(22.dp), tint = palette.on2)
+            }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {

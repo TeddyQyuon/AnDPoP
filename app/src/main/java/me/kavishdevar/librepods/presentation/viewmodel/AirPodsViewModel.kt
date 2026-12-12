@@ -256,10 +256,14 @@ class AirPodsViewModel(
 //    }
 
     fun setCustomEq(low: Int, mid: Int, high: Int) {
+        updateEqualizer(_uiState.value.customEq.copy(low = low, mid = mid, high = high))
+    }
+
+    internal fun updateEqualizer(updatedEq: CustomEq) {
+        val (_, low, mid, high) = updatedEq
         require(low in 0..100)
         require(mid in 0..100)
         require(high in 0..100)
-        val updatedEq = _uiState.value.customEq.copy(low = low, mid = mid, high = high)
         if (!isDemoMode && isReady) service.aacpManager.sendCustomEqPacket(updatedEq)
         _uiState.update {
             it.copy(
@@ -270,12 +274,13 @@ class AirPodsViewModel(
 
     fun setCustomEqEnabled(enabled: Boolean) {
         val updated = _uiState.value.customEq.copy(state = if (enabled) 2 else 1)
-        if (!isDemoMode && isReady) service.aacpManager.sendCustomEqPacket(updated)
-        _uiState.update {
-            it.copy(
-                customEq = updated
-            )
-        }
+        updateEqualizer(updated)
+    }
+
+    internal fun nearbySignal(): Int? {
+        if (!isReady || isDemoMode) return null
+        val address = _uiState.value.caseBattery.deviceAddress ?: return null
+        return service.bleManager.signalFor(address)
     }
 
     override fun onCleared() {

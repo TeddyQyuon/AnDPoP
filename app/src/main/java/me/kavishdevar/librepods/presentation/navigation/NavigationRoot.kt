@@ -80,6 +80,10 @@ internal fun NavigationRoot(
         Screen.Accessibility -> stringResource(R.string.accessibility)
         Screen.AdaptiveStrength -> stringResource(R.string.customize_adaptive_audio)
         Screen.AppSettings -> stringResource(R.string.settings)
+        Screen.Sound -> stringResource(R.string.andpop_sound)
+        Screen.Find -> stringResource(R.string.tool_nearby)
+        Screen.History -> stringResource(R.string.tool_battery_history)
+        Screen.Routines -> stringResource(R.string.tool_routines)
         Screen.DeveloperOptions -> stringResource(R.string.andpop_developer_options)
         Screen.Equalizer -> stringResource(R.string.equalizer)
         Screen.HeadTracking -> stringResource(R.string.head_tracking)
@@ -105,7 +109,7 @@ internal fun NavigationRoot(
 
     val isWideTwoPane = LocalConfiguration.current.screenWidthDp >= 840 &&
         backStack.firstOrNull() == Screen.Dashboard &&
-        currentScreen != Screen.Dashboard &&
+        currentScreen !in homeTabs &&
         currentScreen != Screen.Onboarding &&
         currentScreen !is Screen.Account
 
@@ -128,15 +132,7 @@ internal fun NavigationRoot(
                         }
                     },
                     onDeviceControl = { control ->
-                        backStack.add(when (control) {
-                            DashboardDeviceControl.Rename -> Screen.Rename
-                            DashboardDeviceControl.Microphone -> Screen.MicrophoneSettings
-                            DashboardDeviceControl.LeftStem -> Screen.LongPress("Left")
-                            DashboardDeviceControl.RightStem -> Screen.LongPress("Right")
-                            DashboardDeviceControl.Accessibility -> Screen.Accessibility
-                            DashboardDeviceControl.Firmware -> Screen.VersionInfo
-                            DashboardDeviceControl.Advanced -> Screen.AirPodsSettings
-                        })
+                        backStack.add(control.destination())
                     },
                     onAppSettings = { backStack.add(Screen.AppSettings) },
                     onTroubleshooting = { backStack.add(Screen.Troubleshooting) },

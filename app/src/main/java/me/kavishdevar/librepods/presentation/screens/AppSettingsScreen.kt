@@ -122,6 +122,7 @@ fun AppSettingsScreen(
     navigateToTroubleshooting: () -> Unit,
     navigateToOpenSourceLicenses: () -> Unit,
     navigateToDeveloperOptions: () -> Unit = {},
+    navigateToRoutines: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -173,6 +174,14 @@ fun AppSettingsScreen(
             me.kavishdevar.librepods.presentation.theme.Scene.entries.any { matches(it.label) }) {
             AndpopSectionHeader(stringResource(R.string.scene_title))
             WallpaperPicker()
+        }
+        if (navigateToRoutines != null && matches(R.string.tool_routines, R.string.tool_profiles)) {
+            AndpopGroup(Modifier.padding(top = 16.dp)) {
+                row { shape ->
+                    AndpopRow(shape, stringResource(R.string.tool_routines), icon = AndpopIcons.Auto,
+                        onClick = navigateToRoutines)
+                }
+            }
         }
         if (matches(R.string.andpop_color) || AndpopTint.entries.any { matches(it.label) }) {
             AndpopSectionHeader(stringResource(R.string.andpop_color))

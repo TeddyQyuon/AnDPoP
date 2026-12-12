@@ -385,6 +385,7 @@ internal fun BatteryQuickView(
     deviceName: String,
     model: AirPodsBase?,
     items: List<DashboardBattery>,
+    onHistory: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
@@ -423,6 +424,10 @@ internal fun BatteryQuickView(
                 items.forEach { item -> row { shape -> SheetBatteryRow(item, model, shape) } }
             }
             InfoBanner(stringResource(R.string.andpop_battery_note))
+            if (onHistory != null) {
+                me.kavishdevar.librepods.presentation.components.AndpopTonalButton(
+                    stringResource(R.string.tool_battery_history), onHistory)
+            }
         }
     }
 }

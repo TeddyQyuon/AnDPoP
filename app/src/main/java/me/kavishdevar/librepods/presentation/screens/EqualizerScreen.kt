@@ -137,7 +137,7 @@ fun EqualizerScreen(
 
 /** Smooth curve through the three bands, as in the prototype. Decorative; the sliders carry the values. */
 @Composable
-private fun EqCurve(low: Int, mid: Int, high: Int, modifier: Modifier = Modifier) {
+internal fun EqCurve(low: Int, mid: Int, high: Int, modifier: Modifier = Modifier) {
     val palette = LocalAndpopPalette.current
     AndpopCard(modifier) {
         Canvas(Modifier.fillMaxWidth().height(150.dp).padding(horizontal = 12.dp, vertical = 10.dp).clearAndSetSemantics {}) {

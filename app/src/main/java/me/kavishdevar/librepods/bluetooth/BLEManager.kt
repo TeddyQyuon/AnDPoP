@@ -87,6 +87,15 @@ class BLEManager(private val context: Context) {
     private var lastBroadcastTime: Long = 0
     private val processedAddresses = mutableSetOf<String>()
 
+    // Only retain a reading for a verified proximity broadcast. Never infer individual bud locations.
+    private data class Signal(val owner: String, val rssi: Int, val observedAt: Long)
+    @Volatile private var signal: Signal? = null
+
+    internal fun signalFor(owner: String): Int? = signal?.takeIf {
+        owner.isNotBlank() && it.owner == owner &&
+            android.os.SystemClock.elapsedRealtime() - it.observedAt in 0L..12_000L
+    }?.rssi
+
     private var verifiedIdentity: Pair<String?, String?>? = null
 
     @SuppressLint("MissingPermission")
@@ -265,6 +274,7 @@ class BLEManager(private val context: Context) {
             if (identity != verifiedIdentity) {
                 verifiedIdentity = identity
                 verifiedAddresses.clear()
+                signal = null
             }
 
             if (!verifiedAddresses.contains(address)) {
@@ -287,6 +297,11 @@ class BLEManager(private val context: Context) {
                 parseProximityMessage(address, manufacturerData)
             }.copy(proximityOwner = identity.first)
 
+            identity.first?.let { owner ->
+                if (result.rssi in -127..0) {
+                    signal = Signal(owner, result.rssi, result.timestampNanos / 1_000_000L)
+                }
+            }
             val previousStatus = deviceStatusMap[address]
             deviceStatusMap[address] = parsedStatus
 

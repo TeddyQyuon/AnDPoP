@@ -46,6 +46,9 @@ internal enum class DashboardDeviceControl {
     Accessibility,
     Firmware,
     Advanced,
+    Find,
+    History,
+    Routines,
 }
 
 @Composable
@@ -56,48 +59,33 @@ internal fun DashboardDeviceSettings(
     onOpenControl: (DashboardDeviceControl) -> Unit,
 ) {
     val hasConversationAwareness = Capability.CONVERSATION_AWARENESS in state.capabilities && state.isPremium
-    if (hasConversationAwareness) {
-        AndpopSectionHeader(stringResource(R.string.andpop_sound))
-        val enabled = state.controlStates[ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG]?.firstOrNull() == 1.toByte()
-        AndpopGroup {
+    AndpopGroup(Modifier.padding(top = 14.dp)) {
+        if (hasConversationAwareness) {
             row { shape ->
-                AndpopSwitchRow(
-                    shape = shape,
-                    title = stringResource(R.string.conversation_awareness),
-                    supporting = stringResource(R.string.andpop_conversation_description),
-                    checked = enabled,
-                    onCheckedChange = onConversationAwarenessChanged,
-                    icon = AndpopIcons.Chat,
-                    iconChip = true,
-                )
+                AndpopSwitchRow(shape, stringResource(R.string.conversation_awareness),
+                    state.conversationEnabled(), onConversationAwarenessChanged, icon = AndpopIcons.Chat)
             }
+        }
+        row { shape ->
+            AndpopSwitchRow(shape, stringResource(R.string.andpop_ear_detection),
+                state.automaticEarDetectionEnabled, onWearDetectionChanged, icon = AndpopIcons.Ear)
         }
     }
 
-    AndpopSectionHeader(stringResource(R.string.andpop_controls_group))
+    AndpopSectionHeader(stringResource(R.string.tool_controls)) {
+        androidx.compose.material3.TextButton(onClick = { onOpenControl(DashboardDeviceControl.Advanced) }) {
+            Text(stringResource(R.string.tool_view_all), color = LocalAndpopPalette.current.pri)
+            Icon(AndpopIcons.ChevronRight, null, Modifier.size(18.dp))
+        }
+    }
     val microphone = state.controlStates[ControlCommandIdentifiers.MIC_MODE]?.firstOrNull()?.toInt()
     AndpopGroup {
-        row { shape ->
-            AndpopRow(
-                shape, stringResource(R.string.name), value = state.deviceName, icon = AndpopIcons.Edit,
-                onClick = { onOpenControl(DashboardDeviceControl.Rename) },
-            )
-        }
-        row { shape ->
-            AndpopSwitchRow(
-                shape = shape,
-                title = stringResource(R.string.andpop_ear_detection),
-                checked = state.automaticEarDetectionEnabled,
-                onCheckedChange = onWearDetectionChanged,
-                icon = AndpopIcons.Ear,
-            )
-        }
-        row { shape ->
-            AndpopRow(
-                shape, stringResource(R.string.andpop_microphone),
-                value = stringResource(microphoneModeLabel(microphone)), icon = AndpopIcons.Mic,
-                onClick = { onOpenControl(DashboardDeviceControl.Microphone) },
-            )
+        if (!state.isHeadphones()) {
+            row { shape ->
+                AndpopRow(shape, stringResource(R.string.andpop_microphone),
+                    value = stringResource(microphoneModeLabel(microphone)), icon = AndpopIcons.Mic,
+                    onClick = { onOpenControl(DashboardDeviceControl.Microphone) })
+            }
         }
         row { shape ->
             AndpopRow(
@@ -105,38 +93,15 @@ internal fun DashboardDeviceSettings(
                 onClick = { onOpenControl(DashboardDeviceControl.Accessibility) },
             )
         }
-    }
-
-    if (Capability.STEM_CONFIG in state.capabilities) {
-        AndpopSectionHeader(stringResource(R.string.andpop_press_and_hold))
-        val stacked = LocalDensity.current.fontScale >= 1.6f
-        val left: @Composable (Modifier) -> Unit = { modifier ->
-            StemTile("L", stringResource(R.string.andpop_left), stemActionLabel(state.leftAction), modifier) {
-                onOpenControl(DashboardDeviceControl.LeftStem)
+        if (Capability.STEM_CONFIG in state.capabilities) {
+            row { shape ->
+                AndpopRow(shape, stringResource(R.string.tool_hold_left), icon = AndpopIcons.Buds,
+                    value = stemActionLabel(state.leftAction), onClick = { onOpenControl(DashboardDeviceControl.LeftStem) })
             }
-        }
-        val right: @Composable (Modifier) -> Unit = { modifier ->
-            StemTile("R", stringResource(R.string.andpop_right), stemActionLabel(state.rightAction), modifier) {
-                onOpenControl(DashboardDeviceControl.RightStem)
+            row { shape ->
+                AndpopRow(shape, stringResource(R.string.tool_hold_right), icon = AndpopIcons.Buds,
+                    value = stemActionLabel(state.rightAction), onClick = { onOpenControl(DashboardDeviceControl.RightStem) })
             }
-        }
-        if (stacked) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                left(Modifier.fillMaxWidth())
-                right(Modifier.fillMaxWidth())
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                left(Modifier.weight(1f))
-                right(Modifier.weight(1f))
-            }
-        }
-    }
-
-    AndpopSectionHeader(stringResource(R.string.andpop_about_airpods))
-    AndpopGroup {
-        if (state.actualModel.isNotBlank()) {
-            row { shape -> AndpopRow(shape, stringResource(R.string.model_number), value = state.actualModel, icon = AndpopIcons.Info) }
         }
         if (state.version3.isNotBlank()) {
             row { shape ->
@@ -146,40 +111,33 @@ internal fun DashboardDeviceSettings(
                 )
             }
         }
-        row { shape ->
-            AndpopRow(
-                shape, stringResource(R.string.andpop_all_device_settings),
-                supporting = stringResource(R.string.andpop_all_device_settings_detail), icon = AndpopIcons.Grid,
-                onClick = { onOpenControl(DashboardDeviceControl.Advanced) },
-            )
-        }
     }
 }
 
-/** One press-and-hold tile with an L or R badge and the current action. */
 @Composable
-private fun StemTile(badge: String, title: String, action: String?, modifier: Modifier, onClick: () -> Unit) {
-    val palette = LocalAndpopPalette.current
-    val shape = RoundedCornerShape(22.dp)
-    Column(
-        modifier.heightIn(min = 112.dp).clip(shape).background(palette.s1).border(1.dp, palette.on.copy(alpha = 0.07f), shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(16.dp)
-            .semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(palette.pc),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(badge, color = palette.onPc, style = AndpopType.label)
-            }
-            Box(Modifier.weight(1f))
-            Icon(AndpopIcons.ChevronRight, null, Modifier.size(20.dp), tint = palette.on3)
+internal fun DashboardTools(connected: Boolean, modes: Boolean, open: (DashboardDeviceControl) -> Unit) {
+    val p = LocalAndpopPalette.current
+    val tools = buildList {
+        add(Triple(DashboardDeviceControl.Find, R.string.tool_find, AndpopIcons.Bluetooth))
+        add(Triple(DashboardDeviceControl.History, R.string.tool_history, AndpopIcons.Battery))
+        if (connected && modes) add(Triple(DashboardDeviceControl.Routines, R.string.tool_routines, AndpopIcons.Auto))
+    }
+    @Composable fun tool(index: Int, modifier: Modifier) {
+        val (target, label, icon) = tools[index]
+        Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp))
+            .background(p.s1.copy(alpha = .78f)).clickable(role = Role.Button) { open(target) }
+            .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, Modifier.size(21.dp), tint = p.pri)
+            Text(stringResource(label), style = AndpopType.label, color = p.on)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, color = palette.on, style = AndpopType.titleSmall)
-            if (!action.isNullOrBlank()) Text(action, color = palette.on2, style = AndpopType.bodySmall)
+    }
+    if (LocalDensity.current.fontScale >= 1.3f) {
+        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            tools.indices.forEach { tool(it, Modifier.fillMaxWidth()) }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tools.indices.forEach { tool(it, Modifier.weight(1f)) }
         }
     }
 }
