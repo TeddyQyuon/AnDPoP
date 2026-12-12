@@ -184,6 +184,7 @@ val demoState = AirPodsUiState(
         ControlCommandIdentifiers.PPE_TOGGLE_CONFIG to byteArrayOf(0x01),
         ControlCommandIdentifiers.PPE_CAP_LEVEL_CONFIG to byteArrayOf(0x52),
         ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE to byteArrayOf(0x01),
+        ControlCommandIdentifiers.LISTENING_MODE_CONFIGS to byteArrayOf(0x0e),
         ControlCommandIdentifiers.LISTENING_MODE to byteArrayOf(0x04)
     )
 )
@@ -295,17 +296,14 @@ class AirPodsViewModel(
         updateEqualizer(_uiState.value.customEq.copy(low = low, mid = mid, high = high))
     }
 
-    internal fun updateEqualizer(updatedEq: CustomEq) {
+    internal fun updateEqualizer(updatedEq: CustomEq): Boolean {
         val (_, low, mid, high) = updatedEq
         require(low in 0..100)
         require(mid in 0..100)
         require(high in 0..100)
-        if (!isDemoMode && isReady) service.aacpManager.sendCustomEqPacket(updatedEq)
-        _uiState.update {
-            it.copy(
-                customEq = updatedEq
-            )
-        }
+        if (!isDemoMode && (!isReady || !service.aacpManager.sendCustomEqPacket(updatedEq))) return writeFailed()
+        _uiState.update { it.copy(customEq = updatedEq) }
+        return true
     }
 
     fun setCustomEqEnabled(enabled: Boolean) {
@@ -364,14 +362,19 @@ class AirPodsViewModel(
                 val action = intent?.action ?: return
                 if (!isDemoMode) when (action) {
                     AirPodsNotifications.AIRPODS_L2CAP_CONNECTED -> {
-                        _uiState.update {
-                            it.copy(isLocallyConnected = true, battery = service.getBattery(), caseBattery = service.caseBattery.value)
+                        // A2DP discovery and the ready socket share this broadcast action.
+                        // Only expose controls after the local command socket has connected.
+                        if (BluetoothConnectionManager.aacpSocket?.isConnected == true) {
+                            loadCurrentStatus()
+                            loadEq()
+                            loadInstance()
                         }
                     }
 
                     AirPodsNotifications.AIRPODS_DISCONNECTED -> {
                         _uiState.update {
-                            it.copy(isLocallyConnected = false, battery = emptyList())
+                            it.copy(isLocallyConnected = false, battery = emptyList(), controlStates = emptyMap(),
+                                customEq = CustomEq(1, 50, 50, 50))
                         }
                     }
 
@@ -412,12 +415,18 @@ class AirPodsViewModel(
     fun setControlCommandValue(
         identifier: ControlCommandIdentifiers, value: ByteArray
     ) {
-        if (!isDemoMode && isReady) controlRepo.setValue(identifier, value)
-        _uiState.update {
-            it.copy(
-                controlStates = it.controlStates + (identifier to value)
-            )
-        }
+        writeControl(identifier, value)
+    }
+
+    private fun writeFailed(): Boolean {
+        if (isReady) Toast.makeText(appContext, me.kavishdevar.librepods.R.string.tool_send_failed, Toast.LENGTH_SHORT).show()
+        return false
+    }
+
+    internal fun writeControl(identifier: ControlCommandIdentifiers, value: ByteArray): Boolean {
+        if (!isDemoMode && (!isReady || !controlRepo.setValue(identifier, value))) return writeFailed()
+        _uiState.update { it.copy(controlStates = it.controlStates + (identifier to value)) }
+        return true
     }
 
     fun setControlCommandBoolean(
@@ -690,6 +699,7 @@ class AirPodsViewModel(
             service.attManager.enableNotification(ATTCCCDHandles.TRANSPARENCY)
         }
         service.attManager.setOnNotificationReceived { handle, value ->
+            if (isDemoMode) return@setOnNotificationReceived
             when (handle) {
                 ATTHandles.LOUD_SOUND_REDUCTION.value.toByte() -> {
                     val loudSoundReductionEnabled = if (value.isNotEmpty()) {

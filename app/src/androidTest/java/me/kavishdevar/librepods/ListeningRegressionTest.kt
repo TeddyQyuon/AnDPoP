@@ -7,6 +7,10 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import me.kavishdevar.librepods.bluetooth.AACPManager
+import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers as Command
+import me.kavishdevar.librepods.data.ControlCommandRepository
+import me.kavishdevar.librepods.data.CustomEq
 import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.presentation.navigation.AppNavGraph
 import me.kavishdevar.librepods.presentation.navigation.Screen
@@ -22,6 +26,45 @@ import java.time.LocalDateTime
 class ListeningRegressionTest {
     @get:Rule val compose = createComposeRule()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun controlObserverSurvivesReconnectWithoutDuplicateOrStaleReadings() {
+        val manager = AACPManager()
+        val repo = ControlCommandRepository(manager)
+        val mode = Command.LISTENING_MODE
+        val received = mutableListOf<Int>()
+        val observer = repo.observe(mode) { received.add(it.first().toInt()) }
+        fun receive(value: Int) {
+            val command = manager.createControlCommandPacket(mode.value, byteArrayOf(value.toByte()))
+            manager.receivePacket(manager.createDataPacket(command))
+        }
+        receive(2)
+        receive(4)
+        assertArrayEquals(byteArrayOf(4), repo.getValue(mode))
+        assertEquals(1, manager.controlCommandStatusList.size)
+        manager.disconnected()
+        assertTrue(repo.getMap().isEmpty())
+        receive(3)
+        repo.remove(mode, observer)
+        receive(2)
+        assertEquals(listOf(2, 4, 3), received)
+    }
+
+    @Test fun equalizerRoundTripsEveryStepAndIgnoresBadReadings() {
+        val manager = AACPManager()
+        for (step in -EQ_STEPS..EQ_STEPS) {
+            val raw = eqValueFromStep(step)
+            assertEquals(step, eqStepFromValue(raw))
+            val eq = CustomEq(2, raw, 50, 100 - raw)
+            val packet = manager.createDataPacket(eq.toPacket())
+            manager.receivePacket(packet)
+            assertEquals(eq, manager.customEq)
+            assertEquals(eq, manager.parseCustomEqPacket(packet.copyOf(8)))
+            packet[packet.lastIndex] = (-1).toByte()
+            assertEquals(eq, manager.parseCustomEqPacket(packet))
+        }
+        manager.disconnected()
+        assertFalse(manager.customEq.isEnabled())
+    }
 
     @Test fun verifiedSignalRejectsWrongDeviceDelayedAndFutureReadings() {
         val signal = me.kavishdevar.librepods.bluetooth.BLEManager.Signal("one", -64, 100L)

@@ -62,11 +62,12 @@ internal enum class ListeningProfile(
     fun applyTo(model: AirPodsViewModel): Boolean {
         val state = model.uiState.value
         if (!state.isLocallyConnected || (!model.isReady && !state.isDemoMode) || !supported(state)) return false
-        model.setControlCommandInt(Command.LISTENING_MODE, mode.ordinal + 1)
-        if (state.hasConversation()) model.setControlCommandBoolean(Command.CONVERSATION_DETECT_CONFIG, conversation)
-        model.updateEqualizer(CustomEq(if (this == Balanced) 1 else 2,
+        if (!model.writeControl(Command.LISTENING_MODE, byteArrayOf((mode.ordinal + 1).toByte()))) return false
+        if (state.hasConversation() &&
+            !model.writeControl(Command.CONVERSATION_DETECT_CONFIG, if (conversation) byteArrayOf(1) else byteArrayOf(2))
+        ) return false
+        return model.updateEqualizer(CustomEq(if (this == Balanced) 1 else 2,
             eqValueFromStep(low), eqValueFromStep(mid), eqValueFromStep(high)))
-        return true
     }
 }
 

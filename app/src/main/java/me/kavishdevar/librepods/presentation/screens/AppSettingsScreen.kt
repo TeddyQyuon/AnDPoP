@@ -80,6 +80,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -249,7 +251,6 @@ fun AppSettingsScreen(
             if (matches(R.string.conversation_awareness, R.string.conversation_awareness_pause_music, R.string.conversation_awareness_pause_music_description, R.string.relative_conversation_awareness_volume, R.string.relative_conversation_awareness_volume_description, R.string.conversation_awareness_volume)) {
                 AndpopSectionHeader(stringResource(R.string.conversation_awareness))
                 val volume = state.conversationAwarenessVolume
-                LaunchedEffect(volume) { viewModel.setConversationAwarenessVolume(volume) }
                 AndpopGroup {
                     row { shape ->
                         AndpopSwitchRow(
@@ -554,10 +555,11 @@ private fun VolumeSliderRow(
         Modifier.fillMaxWidth().clip(shape).background(palette.s1).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = palette.on, style = AndpopType.body)
+            Text(label, Modifier.weight(1f), color = palette.on, style = AndpopType.body)
             Text(stringResource(R.string.andpop_percent_value, value.roundToInt()), color = palette.pri, style = AndpopType.section)
         }
         Slider(
+            modifier = Modifier.semantics { contentDescription = label },
             value = value.coerceIn(10f, 85f),
             onValueChange = { raw ->
                 val snapped = if (abs(raw - 44f) <= 2.5f) 44f else raw
