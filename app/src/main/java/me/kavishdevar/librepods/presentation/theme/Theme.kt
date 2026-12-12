@@ -66,13 +66,16 @@ fun LibrePodsTheme(
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val palette = androidx.compose.runtime.remember(tint, darkTheme, context) {
-        if (tint == AndpopTint.Wallpaper) {
-            // Material You colors from the wallpaper (Android 12+; minSdk is 33).
-            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            andpopPalette(tint, darkTheme, dynamicTones(dynamic))
-        } else {
-            andpopPalette(tint, darkTheme)
+    val landscape = rememberLandscape()
+    val scene = landscape.scene
+    val palette = androidx.compose.runtime.remember(tint, darkTheme, context, scene) {
+        when {
+            tint != AndpopTint.Wallpaper -> andpopPalette(tint, darkTheme)
+            scene == Scene.Photo -> {
+                val colors = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                andpopPalette(tint, darkTheme, dynamicTones(colors))
+            }
+            else -> andpopPalette(scene.accent, darkTheme)
         }
     }
     val colorScheme = when {
@@ -86,6 +89,7 @@ fun LibrePodsTheme(
             if (m3eEnabled) DesignSystem.Material
             else DesignSystem.Apple,
         LocalAndpopPalette provides palette,
+        LocalLandscape provides landscape,
         LocalAndpopTint provides tint,
     ) {
         MaterialExpressiveTheme(

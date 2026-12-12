@@ -166,7 +166,7 @@ internal fun AndpopRow(
     val large = LocalDensity.current.fontScale >= 1.6f
     val tap = if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1).then(tap)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f)).then(tap)
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -205,7 +205,7 @@ internal fun AndpopSwitchRow(
 ) {
     val palette = LocalAndpopPalette.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -365,12 +365,15 @@ internal fun AndpopDetailPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
-    Column(
-        modifier.fillMaxSize().background(palette.bg).verticalScroll(scrollState).padding(horizontal = 16.dp),
+    Box(modifier.fillMaxSize()) {
+        me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
+        Column(
+        Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 16.dp),
     ) {
         AndpopPageHeader(title, subtitle)
         content()
         Spacer(Modifier.height(32.dp))
+        }
     }
 }
 
@@ -499,7 +502,7 @@ internal fun AndpopRadioRow(
 ) {
     val palette = LocalAndpopPalette.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -535,7 +538,7 @@ internal fun AndpopCheckboxRow(
 ) {
     val palette = LocalAndpopPalette.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

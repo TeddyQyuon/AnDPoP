@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package me.kavishdevar.librepods.presentation.screens
+
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.theme.*
+import kotlin.math.roundToInt
+
+@Composable
+internal fun WallpaperPicker() {
+    val art = LocalLandscape.current ?: return
+    val p = LocalAndpopPalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var draft by remember(art) { mutableStateOf<Bitmap?>(null) }
+    var confirm by remember(art) { mutableStateOf(false) }
+    var busy by remember(art) { mutableStateOf(false) }
+    fun process(action: suspend () -> Unit) {
+        busy = true
+        scope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { Toast.makeText(context, R.string.scene_error, Toast.LENGTH_LONG).show() }
+            finally { busy = false }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) process { draft = importImage(context, uri) }
+    }
+    fun choose(scene: Scene) = art.select(scene)
+    FilledTonalButton(
+        onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+        enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Icon(AndpopIcons.Grid, null)
+        Text(stringResource(R.string.scene_choose), Modifier.weight(1f).padding(horizontal = 12.dp))
+        Icon(AndpopIcons.Plus, null)
+    }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    art.photo?.let { bitmap ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).selectable(art.scene == Scene.Photo) { choose(Scene.Photo) }.padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                FramedPhoto(bitmap, art.crop, Modifier.size(40.dp, 54.dp).clip(RoundedCornerShape(9.dp)))
+                Text(stringResource(R.string.scene_photo), Modifier.weight(1f).padding(start = 8.dp), style = AndpopType.bodySmall)
+                if (art.scene == Scene.Photo) Icon(AndpopIcons.Check, null, tint = p.pri)
+            }
+            IconButton(onClick = { draft = bitmap }, enabled = !busy) {
+                Icon(AndpopIcons.Tune, stringResource(R.string.scene_edit))
+            }
+            IconButton(onClick = { confirm = true }, enabled = !busy) {
+                Icon(AndpopIcons.Trash, stringResource(R.string.scene_remove))
+            }
+        }
+    }
+    Text(stringResource(R.string.scene_private), Modifier.padding(vertical = 9.dp), style = AndpopType.caption, color = p.on2)
+    val columns = if (LocalDensity.current.fontScale > 1.4f) 2 else 3
+    Scene.entries.filter { it.photo != 0 }.chunked(columns).forEach { scenes ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            scenes.forEach { scene ->
+                val selected = art.scene == scene
+                val thumbnail by produceState<Bitmap?>(null, scene) {
+                    value = withContext(Dispatchers.IO) {
+                        android.graphics.BitmapFactory.decodeResource(context.resources, scene.photo,
+                            android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 })
+                    }
+                }
+                Column(Modifier.weight(1f).selectable(selected) { choose(scene) },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    val shape = RoundedCornerShape(16.dp)
+                    Box(Modifier.fillMaxWidth().aspectRatio(.85f)
+                        .then(if (selected) Modifier.border(2.dp, p.pri, shape) else Modifier)
+                        .padding(4.dp).clip(RoundedCornerShape(12.dp)).background(p.s2)) {
+                        thumbnail?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        if (selected) Icon(AndpopIcons.Check, null, Modifier.align(Alignment.BottomEnd)
+                            .padding(6.dp).size(24.dp).background(p.pri, CircleShape).padding(4.dp), tint = p.onPri)
+                    }
+                    Text(stringResource(scene.label), color = if (selected) p.pri else p.on, style = AndpopType.label)
+                }
+            }
+            repeat(columns - scenes.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Text(stringResource(R.string.scene_opacity, (art.opacity * 100).roundToInt()),
+        Modifier.padding(top = 15.dp), color = p.on, style = AndpopType.bodySmall)
+    Slider(value = art.opacity, onValueChange = { art.opacity = it }, valueRange = .10f.. .95f,
+        steps = 16, onValueChangeFinished = art::saveOpacity)
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.scene_remove)) },
+        text = { Text(stringResource(R.string.scene_original)) },
+        confirmButton = { TextButton(onClick = { art.remove(); confirm = false }) { Text(stringResource(R.string.scene_remove)) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+    draft?.let { bitmap ->
+        var framing by remember(bitmap) { mutableStateOf(if (bitmap === art.photo) art.crop else Framing()) }
+        Dialog(onDismissRequest = { if (!busy) draft = null }) {
+            Surface(shape = RoundedCornerShape(26.dp), color = p.s1) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(19.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(stringResource(R.string.scene_edit), style = AndpopType.title)
+                    Text(stringResource(R.string.scene_drag), Modifier.padding(vertical = 10.dp), style = AndpopType.bodySmall)
+                    FramedPhoto(bitmap, framing, Modifier.height(328.dp).aspectRatio(.48f).clip(RoundedCornerShape(19.dp))
+                        .pointerInput(bitmap) {
+                            detectTransformGestures { _, pan, scale, _ ->
+                                val zoom = (framing.zoom * scale).coerceIn(1f,3f)
+                                val (dx,dy) = overscan(bitmap, size.width.toFloat(), size.height.toFloat(), zoom)
+                                framing = Framing(zoom,
+                                    if (dx > .5f) (framing.x + pan.x / dx).coerceIn(-1f,1f) else 0f,
+                                    if (dy > .5f) (framing.y + pan.y / dy).coerceIn(-1f,1f) else 0f)
+                            }
+                        })
+                    Slider(value = framing.zoom, onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
+                        Button(enabled = !busy, onClick = { process { art.save(bitmap, framing); draft = null } }) {
+                            Text(stringResource(R.string.scene_use))
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = { draft = null }) { Text(stringResource(android.R.string.cancel)) }
+                }
+            }
+        }
+    }
+}
