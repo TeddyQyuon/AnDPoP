@@ -60,8 +60,15 @@ class BLEManager(private val context: Context) {
         val isCaseCharging: Boolean = false,
         val lidOpen: Boolean = false,
         val color: String = "Unknown",
-        val connectionState: String = "Unknown"
-    )
+        val connectionState: String = "Unknown",
+        val observedAt: Long = android.os.SystemClock.elapsedRealtime(),
+    ) {
+        internal fun batteryChangedFrom(other: AirPodsStatus) =
+            leftBattery != other.leftBattery || rightBattery != other.rightBattery ||
+                caseBattery != other.caseBattery || caseBatteryEstimated != other.caseBatteryEstimated ||
+                isLeftCharging != other.isLeftCharging || isRightCharging != other.isRightCharging ||
+                isCaseCharging != other.isCaseCharging
+    }
 
     fun getMostRecentStatus(): AirPodsStatus? {
         return deviceStatusMap.values.maxByOrNull { it.lastSeen }
@@ -265,6 +272,10 @@ class BLEManager(private val context: Context) {
     private fun processScanResult(result: ScanResult) {
         try {
             val scanRecord = result.scanRecord ?: return
+            val observed = result.timestampNanos / 1_000_000L
+            val now = android.os.SystemClock.elapsedRealtime()
+            // A batched callback may arrive long after the packet was received.
+            if (now - observed !in 0L until 12_000L) return
             val address = result.device.address
 
             if (processedAddresses.contains(address)) {
@@ -280,8 +291,11 @@ class BLEManager(private val context: Context) {
             if (identity != verifiedIdentity) {
                 verifiedIdentity = identity
                 verifiedAddresses.clear()
+                deviceStatusMap.clear()
+                currentGlobalLidState = null
                 signal = null
             }
+            if (observed < (deviceStatusMap[address]?.observedAt ?: 0L)) return
 
             if (!verifiedAddresses.contains(address)) {
                 val irk = decodeProximityKey(identity.second)
@@ -301,12 +315,10 @@ class BLEManager(private val context: Context) {
                 parseProximityMessageWithDecryption(address, manufacturerData, decryptedData)
             } else {
                 parseProximityMessage(address, manufacturerData)
-            }.copy(proximityOwner = identity.first)
+            }.copy(proximityOwner = identity.first, observedAt = observed)
 
             identity.first?.let { owner ->
-                val observed = result.timestampNanos / 1_000_000L
                 val candidate = Signal(owner, result.rssi, observed)
-                val now = android.os.SystemClock.elapsedRealtime()
                 if (candidate.reading(owner, now) != null && observed >= (signal?.observedAt ?: 0L)) {
                     signal = candidate
                 }
@@ -350,9 +362,7 @@ class BLEManager(private val context: Context) {
                         Log.d(TAG, "Ear state changed - Left: ${parsedStatus.isLeftInEar}, Right: ${parsedStatus.isRightInEar}")
                     }
 
-                    if (parsedStatus.leftBattery != previousStatus.leftBattery ||
-                        parsedStatus.rightBattery != previousStatus.rightBattery ||
-                        parsedStatus.caseBattery != previousStatus.caseBattery) {
+                    if (parsedStatus.batteryChangedFrom(previousStatus)) {
                         listener.onBatteryChanged(parsedStatus)
                         Log.d(TAG, "Battery changed - Left: ${parsedStatus.leftBattery}, Right: ${parsedStatus.rightBattery}, Case: ${parsedStatus.caseBattery}")
                     }
@@ -419,11 +429,10 @@ class BLEManager(private val context: Context) {
     }
 
     private fun cleanupStaleDevices() {
-        val now = System.currentTimeMillis()
-        val staleCutoff = now - STALE_DEVICE_TIMEOUT_MS
+        val staleCutoff = android.os.SystemClock.elapsedRealtime() - STALE_DEVICE_TIMEOUT_MS
         val hadDevices = deviceStatusMap.isNotEmpty()
 
-        val staleDevices = deviceStatusMap.filter { it.value.lastSeen < staleCutoff }
+        val staleDevices = deviceStatusMap.filter { it.value.observedAt < staleCutoff }
 
         for (device in staleDevices) {
             deviceStatusMap.remove(device.key)

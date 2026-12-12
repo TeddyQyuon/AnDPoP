@@ -29,6 +29,7 @@ data class CaseBatterySnapshot(
 
     fun receiveNearby(owner: String?, level: Int?, charging: Boolean, estimated: Boolean, now: Long): CaseBatterySnapshot {
         if (owner == null || owner != deviceAddress || level == null || level !in 0..100) return this
+        if (nearby != null && nearby.observedAt > now) return this
         val updated = copy(nearby = CaseBatteryReading(level, charging, estimated, now))
         return updated.copy(lastKnown = updated.current(now) ?: lastKnown)
     }

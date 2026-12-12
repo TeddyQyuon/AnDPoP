@@ -215,8 +215,33 @@ class ScreenshotTour {
                 lastProfile.performScrollTo().performClick().assertIsSelected()
                 check(lastProfile.fetchSemanticsNode().boundsInRoot.bottom <= dock.fetchSemanticsNode().boundsInRoot.top)
                 save("gallery-sound-profiles")
+                val awareness = compose.onNodeWithText(context.getString(R.string.conversation_awareness))
+                awareness.performScrollTo().assertIsOn().performClick().assertIsOff()
+                awareness.performClick().assertIsOn()
+                compose.onNodeWithText(context.getString(R.string.personalized_volume)).performScrollTo().assertIsDisplayed()
+                save("gallery-sound-controls")
             }
         }
+    }
+
+    @Test fun batterySheetToHistory() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Glacier) {
+                NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.andpop_battery_details))
+            .performScrollTo().performClick()
+        val close = hasContentDescription(context.getString(R.string.andpop_close_battery))
+        compose.onNode(close).assertIsDisplayed()
+        val sheet = compose.onNode(isRoot() and hasAnyDescendant(close)).captureToImage().asAndroidBitmap()
+        File(outputDir, "gallery-battery-sheet.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        compose.onNodeWithText(context.getString(R.string.tool_battery_history)).performScrollTo().performClick()
+        compose.onNode(close).assertDoesNotExist()
+        compose.runOnIdle { check(stack.last() == Screen.History) }
     }
 
     @Test fun tabletHistory() {

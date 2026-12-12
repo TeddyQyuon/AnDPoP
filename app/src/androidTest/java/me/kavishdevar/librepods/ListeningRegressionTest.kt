@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.bluetooth.ATTHandles
 import me.kavishdevar.librepods.bluetooth.AttRequests
+import me.kavishdevar.librepods.bluetooth.BLEManager
 import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers as Command
 import me.kavishdevar.librepods.data.ControlCommandRepository
 import me.kavishdevar.librepods.data.CustomEq
@@ -118,6 +119,15 @@ class ListeningRegressionTest {
         assertFalse(model.uiState.value.automaticEarDetectionEnabled)
     }
 
+    @Test fun chargingAndEstimateChangesRefreshEvenAtTheSameLevel() {
+        val original = BLEManager.AirPodsStatus("sample", leftBattery = 50, rightBattery = 60, caseBattery = 70)
+        assertFalse(original.copy(lidOpen = true).batteryChangedFrom(original))
+        assertTrue(original.copy(isLeftCharging = true).batteryChangedFrom(original))
+        assertTrue(original.copy(isRightCharging = true).batteryChangedFrom(original))
+        assertTrue(original.copy(isCaseCharging = true).batteryChangedFrom(original))
+        assertTrue(original.copy(caseBatteryEstimated = false).batteryChangedFrom(original))
+    }
+
     @Test fun caseReportsExpireAndCannotCrossPairsOrUseFutureReadings() {
         val first = me.kavishdevar.librepods.data.CaseBatterySnapshot().startSession("one")
             .receiveDirect(demoState.battery, 1000L)
@@ -125,6 +135,7 @@ class ListeningRegressionTest {
         assertEquals(76, first.current(30999L)?.level)
         assertNull(first.current(31000L))
         val nearby = first.receiveNearby("one", 35, false, false, 32000L)
+        assertEquals(nearby, nearby.receiveNearby("one", 70, true, true, 31500L))
         assertEquals(35, nearby.current(43999L)?.level)
         assertNull(nearby.current(44000L))
         assertNull(nearby.startSession("two").lastKnown)
@@ -136,7 +147,7 @@ class ListeningRegressionTest {
     }
 
     @Test fun verifiedSignalRejectsWrongDeviceDelayedAndFutureReadings() {
-        val signal = me.kavishdevar.librepods.bluetooth.BLEManager.Signal("one", -64, 100L)
+        val signal = BLEManager.Signal("one", -64, 100L)
         assertEquals(-64, signal.reading("one", 12_099L))
         assertNull(signal.reading("two", 101L))
         assertNull(signal.reading("one", 99L))

@@ -282,9 +282,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         override fun onProximityReport(device: BLEManager.AirPodsStatus) {
-            val now = SystemClock.elapsedRealtime() / 1000 * 1000
             caseBatteryState.update {
-                it.receiveNearby(device.proximityOwner, device.caseBattery, device.isCaseCharging, device.caseBatteryEstimated, now)
+                it.receiveNearby(device.proximityOwner, device.caseBattery, device.isCaseCharging,
+                    device.caseBatteryEstimated, device.observedAt)
             }
         }
 
@@ -335,10 +335,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }
 
         override fun onDeviceDisappeared() {
-            Log.d(TAG, "All disappeared")
-            updateNotificationContent(
-                false
-            )
+            // A connected pair can stop advertising while audio and AACP are still live.
+            caseBatteryState.update { it.copy(nearby = null) }
+            val connected = BluetoothConnectionManager.aacpSocket?.isConnected == true
+            if (!connected) batteryNotification.clear()
+            updateBatteryWidget()
+            updateNotificationContent(connected, config.deviceName, batteryNotification.getBattery())
         }
     }
 
@@ -689,6 +691,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     BluetoothConnectionManager.aacpSocket = null
                     attManager.disconnected()
                     BluetoothConnectionManager.attSocket = null
+                    batteryNotification.clear()
+                    caseBatteryState.update { it.copy(direct = null) }
                     updateNoiseControlWidget()
                     updateBatteryWidget()
                 }
