@@ -184,6 +184,10 @@
     <string name="andpop_account_msg_deleted">Account deleted. Guest settings are available on this phone.</string>
     <string name="andpop_account_msg_io">Couldn’t complete the request. Check your connection and try again.</string>
     <string name="andpop_account_msg_generic">Couldn’t complete the request. Try again.</string>
+    <string name="andpop_account_project_replaced">AnDPoP moved to a new account service. Create an account there or continue as guest.</string>
+    <string name="andpop_account_err_email_delivery">This project can only email team members. Use a team email or ask the project owner to set up SMTP.</string>
+    <string name="andpop_account_err_signup_disabled">New accounts are currently disabled in this project.</string>
+    <string name="andpop_account_err_email_disabled">Email sign-in is disabled in this project.</string>
     <string name="andpop_account_err_rate">Too many requests. Wait a moment and try again.</string>
     <string name="andpop_account_err_confirm">Confirm your email before signing in.</string>
     <string name="andpop_account_err_weak_pw">This project requires a stronger password.</string>

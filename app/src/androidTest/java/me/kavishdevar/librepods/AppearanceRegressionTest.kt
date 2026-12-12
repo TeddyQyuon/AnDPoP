@@ -24,6 +24,20 @@ import org.junit.Test
 class AppearanceRegressionTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun accountServiceUpgradeKeepsCustomProjectsAndDropsOldCredentials() {
+        val old = AuthProject("https://old.supabase.co", "test-old")
+        val current = AuthProject("https://current.supabase.co", "test-current")
+        val custom = AuthProject("https://custom.supabase.co", "test-custom")
+        val signed = AuthSession("test-id", "test@example.com", "access", "refresh", 1000)
+        val recovery = PendingAuth.create(FlowPurpose.Recovery, 0)
+        val previous = AccountMemory(project = old, session = signed, flow = recovery, recovering = true)
+        val expected = AccountMemory(project = current)
+        org.junit.Assert.assertEquals(expected, previous.withDefaultProject(current, old.url))
+        org.junit.Assert.assertEquals(expected, AccountMemory().withDefaultProject(current, old.url))
+        val configured = previous.copy(project = custom)
+        org.junit.Assert.assertSame(configured, configured.withDefaultProject(current, old.url))
+    }
+
     @Test fun modesFollowReportedStateInEveryColorTheme() {
         val dark = mutableStateOf(true)
         val tint = mutableStateOf(AndpopTint.Glacier)
