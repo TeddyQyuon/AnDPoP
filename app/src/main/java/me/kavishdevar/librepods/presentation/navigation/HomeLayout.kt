@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import me.kavishdevar.librepods.presentation.theme.LocalWallpaperRatio
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +52,13 @@ internal fun HomeLayout(stack: SnapshotStateList<Screen>, connected: Boolean, co
     // Reserve the system bars once for all three tabs. Detail pages use StyledScaffold.
     val tabInsets = if (current in homeTabs) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier
     Column(Modifier.fillMaxSize().background(p.bg).then(tabInsets), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // Settings is capped at 560 dp. Preview the Device viewport, including the dock.
+            val full = LocalConfiguration.current.screenWidthDp.coerceAtMost(1200).dp
+            val width = if (maxWidth == 560.dp && full > maxWidth) full else maxWidth
+            val ratio = if (maxHeight > 0.dp) width / maxHeight else null
+            CompositionLocalProvider(LocalWallpaperRatio provides ratio) { content() }
+        }
         if (current in homeTabs) {
             val tabs = buildList {
                 add(Triple(Screen.Dashboard, R.string.tool_device, AndpopIcons.Buds))

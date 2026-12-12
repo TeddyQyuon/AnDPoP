@@ -1,6 +1,12 @@
 package me.kavishdevar.librepods
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.runBlocking
+import me.kavishdevar.librepods.presentation.theme.Framing
+import me.kavishdevar.librepods.presentation.theme.Landscape
+import me.kavishdevar.librepods.presentation.theme.LocalLandscape
+import me.kavishdevar.librepods.presentation.theme.privateId
 import android.os.Environment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -251,6 +257,32 @@ class ScreenshotTour {
         text(android.R.string.cancel).performScrollTo().performClick()
         text(R.string.tool_test).performScrollTo().performClick()
         save("gallery-schedule-preview")
+    }
+
+    @Test fun customPhotoEditor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val art = Landscape(context, privateId("gallery-tour-photo"))
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        try {
+            val source = requireNotNull(BitmapFactory.decodeResource(context.resources, R.drawable.scene_aurora))
+            runBlocking { art.save(source, Framing(1.5f, .2f, -.3f)) }
+            compose.setContent {
+                LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Sage) {
+                    CompositionLocalProvider(LocalLandscape provides art) {
+                        NavigationRoot(backStack = stack, airPodsViewModel = model)
+                    }
+                }
+            }
+            save("gallery-private-photo")
+            compose.onNodeWithText(context.getString(R.string.settings)).performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.scene_edit)).performScrollTo().performClick()
+            val editor = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+            File(outputDir, "gallery-crop.png").outputStream().use { editor.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            compose.onNodeWithText(context.getString(android.R.string.cancel)).performScrollTo().performClick()
+        } finally {
+            runBlocking { art.remove() }
+        }
     }
 
     @Test fun settingsScreen() {

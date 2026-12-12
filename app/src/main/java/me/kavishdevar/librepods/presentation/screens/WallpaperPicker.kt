@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalConfiguration
 import android.net.Uri
 import androidx.compose.ui.Alignment
@@ -87,7 +88,7 @@ private fun ProfilePicker(art: Landscape) {
         source = null
         decoded = null
     }
-    var confirm by remember(art) { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
     var busy by remember(art) { mutableStateOf(false) }
     fun process(action: suspend () -> Unit) {
         busy = true
@@ -117,7 +118,7 @@ private fun ProfilePicker(art: Landscape) {
         }
     }
     val loading = busy || (source != null && decoded == null)
-    fun choose(scene: Scene) = art.select(scene)
+    fun choose(scene: Scene) { if (!loading) art.select(scene) }
     FilledTonalButton(
         onClick = { launchedBy = art.owner; picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
         enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
@@ -175,11 +176,16 @@ private fun ProfilePicker(art: Landscape) {
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.scene_remove)) },
         text = { Text(stringResource(R.string.scene_original)) },
-        confirmButton = { TextButton(onClick = { art.remove(); confirm = false }) { Text(stringResource(R.string.scene_remove)) } },
+        confirmButton = {
+            TextButton(enabled = !busy, onClick = { confirm = false; process { art.remove() } }) {
+                Text(stringResource(R.string.scene_remove))
+            }
+        },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
     draft?.let { bitmap ->
         val config = LocalConfiguration.current
-        val ratio = config.screenWidthDp.coerceAtMost(560).toFloat() / config.screenHeightDp.coerceAtLeast(1)
+        val ratio = LocalWallpaperRatio.current
+            ?: (config.screenWidthDp.toFloat() / config.screenHeightDp.coerceAtLeast(1))
         val zoomLabel = stringResource(R.string.scene_zoom)
         Dialog(onDismissRequest = { if (!busy) close() }) {
             Surface(shape = RoundedCornerShape(26.dp), color = p.s1) {
@@ -197,7 +203,13 @@ private fun ProfilePicker(art: Landscape) {
                                     if (dy > .5f) (framing.y + pan.y / dy).coerceIn(-1f,1f) else 0f)
                             }
                         })
-                    Slider(modifier = Modifier.semantics { contentDescription = zoomLabel }, value = framing.zoom, onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
+                    val percent = stringResource(R.string.andpop_percent_value, (framing.zoom * 100).roundToInt())
+                    Text("$zoomLabel · $percent", Modifier.padding(top = 8.dp), style = AndpopType.caption)
+                    Slider(modifier = Modifier.semantics {
+                        contentDescription = zoomLabel
+                        stateDescription = percent
+                    }, value = framing.zoom, enabled = !busy,
+                        onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
                     val axes = listOf(R.string.scene_pan_x to framing.x, R.string.scene_pan_y to framing.y)
                     axes.forEachIndexed { i, (label, position) ->
                         val title = stringResource(label)
@@ -206,7 +218,7 @@ private fun ProfilePicker(art: Landscape) {
                             Modifier.semantics { contentDescription = title }, valueRange = -1f..1f)
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TextButton(onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
+                        TextButton(enabled = !busy, onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
                         Button(enabled = !busy, onClick = { process { art.save(bitmap, framing); close() } }) {
                             Text(stringResource(R.string.scene_use))
                         }

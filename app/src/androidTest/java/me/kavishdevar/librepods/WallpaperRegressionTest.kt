@@ -2,6 +2,12 @@
 package me.kavishdevar.librepods
 
 import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +62,73 @@ class WallpaperRegressionTest {
         }
     }
 
+    @Test fun reloadedEditorUsesLatestPhotoAndKeepsASwitchedSceneOnRemoval() = runBlocking {
+        val owner = privateId("gallery-test-recreate")
+        val writer = Landscape(context, owner)
+        val recreated = Landscape(context, owner)
+        try {
+            writer.save(bitmap(), frame)
+            recreated.load()
+            assertEquals(frame, recreated.crop)
+            assertEquals(Scene.Photo, recreated.scene)
+            recreated.save(recreated.photo!!, Framing(3f, 1f, -1f))
+            val again = Landscape(context, owner).also { it.load() }
+            assertEquals(Framing(3f, 1f, -1f), again.crop)
+            again.select(Scene.Crescent)
+            again.remove()
+            val cold = Landscape(context, owner).also { it.load() }
+            assertNull(cold.photo)
+            assertEquals(Scene.Crescent, cold.scene)
+            assertEquals(Framing(), cold.crop)
+        } finally {
+            writer.remove()
+        }
+    }
+
+    @Test fun pickerCancellationImportAndRemovalUseOnlyThePrivateCopy() {
+        val art = Landscape(context, privateId("gallery-test-result"))
+        var result: Uri? = null
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    dispatchResult(requestCode, result)
+                }
+            }
+        }
+        val input = java.io.File.createTempFile("picker", ".png", context.cacheDir)
+        try {
+            input.outputStream().use { bitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            art.select(Scene.Tide)
+            compose.setContent {
+                LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                    CompositionLocalProvider(LocalLandscape provides art, LocalActivityResultRegistryOwner provides owner) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) { WallpaperPicker() }
+                    }
+                }
+            }
+            fun tap(id: Int) = compose.onNodeWithText(context.getString(id)).performScrollTo().performClick()
+            tap(R.string.scene_choose)
+            compose.runOnIdle {
+                assertEquals(Scene.Tide, art.scene)
+                assertNull(art.photo)
+                result = Uri.fromFile(input)
+            }
+            tap(R.string.scene_choose)
+            compose.waitUntil(10_000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+            tap(R.string.scene_use)
+            compose.waitUntil(10_000) { art.scene == Scene.Photo }
+            compose.onNodeWithContentDescription(context.getString(R.string.scene_remove)).performScrollTo().performClick()
+            compose.onNode(hasText(context.getString(R.string.scene_remove)) and hasClickAction()).performClick()
+            compose.waitUntil(10_000) { art.photo == null }
+            assertEquals(Scene.Fjord, art.scene)
+            assertTrue(input.length() > 0)
+        } finally {
+            runBlocking { art.remove() }
+            input.delete()
+        }
+    }
+
     @Test fun cropRestoresAfterRecreationAndCancelDoesNotOverwriteSavedPhoto() {
         val art = Landscape(context, privateId("gallery-test-editor"))
         runBlocking { art.save(bitmap(), frame) }
@@ -80,7 +153,7 @@ class WallpaperRegressionTest {
             compose.onNodeWithText(context.getString(R.string.scene_pines)).performScrollTo().performClick().assertIsSelected()
             compose.runOnIdle { assertEquals(Scene.Pines, art.scene) }
         } finally {
-            art.remove()
+            runBlocking { art.remove() }
         }
     }
 }

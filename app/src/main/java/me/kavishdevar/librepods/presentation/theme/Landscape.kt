@@ -21,6 +21,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.account.ACTIVE_PROFILE_KEY
@@ -48,16 +51,27 @@ internal fun privateId(value: String): String = MessageDigest.getInstance("SHA-2
 
 internal data class Framing(val zoom: Float = 1f, val x: Float = 0f, val y: Float = 0f)
 
+// An activity can be recreated while the previous editor is finishing an AtomicFile write.
+// Keep reads, writes and removals in order, including across Landscape instances.
+private val photoAccess = Mutex()
+internal val LocalWallpaperRatio = compositionLocalOf<Float?> { null }
+
 internal class Landscape(context: Context, val owner: String) {
     private val prefs = context.getSharedPreferences("scene_" + owner, Context.MODE_PRIVATE)
     private val file = AtomicFile(File(context.noBackupFilesDir, "wallpaper_" + owner))
     private var revision = 0
-    var scene by mutableStateOf(Scene.entries.firstOrNull { it.name == prefs.getString("scene", "") } ?: Scene.Fjord)
+    private fun savedScene() = Scene.entries.firstOrNull { it.name == prefs.getString("scene", "") } ?: Scene.Fjord
+    private fun savedCrop() = Framing(
+        prefs.getFloat("z", 1f).coerceIn(1f, 3f),
+        prefs.getFloat("x", 0f).coerceIn(-1f, 1f),
+        prefs.getFloat("y", 0f).coerceIn(-1f, 1f),
+    )
+    var scene by mutableStateOf(savedScene())
         private set
     var opacity by mutableFloatStateOf(prefs.getFloat("glass", .35f).coerceIn(.1f, .95f))
     var photo by mutableStateOf<Bitmap?>(null)
         private set
-    var crop by mutableStateOf(Framing(prefs.getFloat("z",1f), prefs.getFloat("x",0f), prefs.getFloat("y",0f)))
+    var crop by mutableStateOf(savedCrop())
         private set
     fun select(value: Scene) {
         scene = value
@@ -66,37 +80,48 @@ internal class Landscape(context: Context, val owner: String) {
     fun saveOpacity() = prefs.edit().putFloat("glass", opacity).apply()
     suspend fun load() {
         val before = revision
-        val saved = withContext(Dispatchers.IO) {
-            runCatching { file.openRead().use { BitmapFactory.decodeStream(it) } }.getOrNull()
-        }
-        if (revision != before) return
-        if (photo == null) photo = saved
-        if (photo == null && scene == Scene.Photo) select(Scene.Fjord)
-    }
-    suspend fun save(bitmap: Bitmap, framing: Framing) {
-        if (photo !== bitmap) withContext(Dispatchers.IO) {
-            val out = file.startWrite()
-            try {
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 91, out))
-                file.finishWrite(out)
-            } catch (e: Exception) {
-                file.failWrite(out)
-                throw e
+        val saved = photoAccess.withLock {
+            withContext(Dispatchers.IO) {
+                runCatching { file.openRead().use { BitmapFactory.decodeStream(it) } }.getOrNull()
             }
         }
-        revision++
-        photo = bitmap
-        crop = framing
-        prefs.edit().putFloat("z",crop.zoom).putFloat("x",crop.x).putFloat("y",crop.y).apply()
-        select(Scene.Photo)
+        if (revision != before) return
+        photo = saved
+        crop = if (saved == null) Framing() else savedCrop()
+        scene = savedScene()
+        if (saved == null && scene == Scene.Photo) select(Scene.Fjord)
     }
-    fun remove() {
-        revision++
-        file.delete()
-        crop = Framing()
-        prefs.edit().remove("z").remove("x").remove("y").apply()
-        photo = null
-        if (scene == Scene.Photo) select(Scene.Fjord)
+
+    suspend fun save(bitmap: Bitmap, framing: Framing) = withContext(NonCancellable) {
+        photoAccess.withLock {
+            if (photo !== bitmap) withContext(Dispatchers.IO) {
+                val out = file.startWrite()
+                try {
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 91, out))
+                    file.finishWrite(out)
+                } catch (e: Exception) {
+                    file.failWrite(out)
+                    throw e
+                }
+            }
+            revision++
+            prefs.edit().putFloat("z", framing.zoom).putFloat("x", framing.x)
+                .putFloat("y", framing.y).putString("scene", Scene.Photo.name).apply()
+            photo = bitmap
+            crop = framing
+            scene = Scene.Photo
+        }
+    }
+
+    suspend fun remove() = withContext(NonCancellable) {
+        photoAccess.withLock {
+            revision++
+            withContext(Dispatchers.IO) { file.delete() }
+            crop = Framing()
+            photo = null
+            if (scene == Scene.Photo) scene = Scene.Fjord
+            prefs.edit().remove("z").remove("x").remove("y").putString("scene", scene.name).apply()
+        }
     }
 }
 
