@@ -227,7 +227,9 @@ class ListeningRegressionTest {
         fun tab(label: Int) = compose.onNode(hasText(context.getString(label)) and isSelectable()).performClick()
         tab(R.string.settings)
         val query = context.getString(R.string.scene_title)
-        compose.onNode(hasSetTextAction()).performTextReplacement(query).performImeAction()
+        val field = compose.onNode(hasSetTextAction())
+        field.performTextReplacement(query)
+        field.performImeAction()
         val lastScene = compose.onNodeWithText(context.getString(R.string.scene_crescent))
         lastScene.performScrollTo().assertIsDisplayed()
         tab(R.string.andpop_sound)
@@ -275,6 +277,47 @@ class ListeningRegressionTest {
         tap(R.string.recommended)
         compose.onNodeWithContentDescription(context.getString(R.string.andpop_eq_low)).assertDoesNotExist()
         compose.runOnIdle { assertFalse(model.uiState.value.customEq.isEnabled()) }
+    }
+
+    @Test fun rejectedEqualizerWriteRestoresAllThreeBandsAfterAdjustAndReset() {
+        val state = demoState.copy(customEq = CustomEq(2, 0, 50, 100))
+        var attempts = 0
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                EqualizerScreen(state, {}, { _, _, _ -> attempts++; false })
+            }
+        }
+        fun band(id: Int) = compose.onNodeWithContentDescription(context.getString(id))
+        fun verify() {
+            val labels = listOf(R.string.andpop_eq_low, R.string.andpop_eq_mid, R.string.andpop_eq_high)
+            labels.zip(listOf(0, 50, 100)).forEach { (label, raw) ->
+                val info = band(label).fetchSemanticsNode()
+                    .config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo]
+                assertEquals(eqStepFromValue(raw).toFloat(), info.current, .001f)
+            }
+        }
+        band(R.string.andpop_eq_mid).performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(4f) }
+        verify()
+        compose.onNodeWithText(context.getString(R.string.reset)).performScrollTo().performClick()
+        verify()
+        compose.runOnIdle { assertEquals(2, attempts) }
+    }
+
+    @Test fun licensesRemainAvailableThroughPrivacyOnly() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.AppSettings)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                AppNavGraph(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun text(label: Int) = compose.onNodeWithText(context.getString(label))
+        text(R.string.andpop_credits).assertDoesNotExist()
+        text(R.string.open_source_licenses).assertDoesNotExist()
+        text(R.string.andpop_privacy).performScrollTo().performClick()
+        text(R.string.open_source_licenses).performScrollTo().performClick()
+        text(R.string.andpop_credits).assertIsDisplayed()
     }
 
     @Test fun findPulseFoundAndResetDoNotSimulateDistance() {

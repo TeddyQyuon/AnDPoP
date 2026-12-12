@@ -48,8 +48,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers
 import me.kavishdevar.librepods.data.AirPodsModels
@@ -88,6 +86,14 @@ class ScreenshotTour {
         val dir = path?.let(::File)
             ?: File(instrumentation.targetContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "screens")
         dir.also { it.mkdirs() }
+    }
+
+    // Root swipes may start on the dock. Check the actual last item and its bounds instead.
+    private fun scrollAboveDock(label: Int) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val item = compose.onNodeWithText(context.getString(label)).performScrollTo().assertIsDisplayed()
+        val dock = compose.onNodeWithText(context.getString(R.string.tool_device))
+        check(item.fetchSemanticsNode().boundsInRoot.bottom <= dock.fetchSemanticsNode().boundsInRoot.top)
     }
 
     private fun save(name: String) {
@@ -172,7 +178,7 @@ class ScreenshotTour {
             }
         }
         save("app-01-dashboard-glacier-dark")
-        compose.onRoot().performTouchInput { swipeUp() }
+        scrollAboveDock(R.string.andpop_firmware)
         save("app-02-dashboard-glacier-dark-scrolled")
         compose.runOnIdle { screen = 1; dark = false; tint = AndpopTint.Iris }
         save("app-03-dashboard-iris-light")
@@ -352,6 +358,38 @@ class ScreenshotTour {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun largeTextWallpaperActionsStayReachable() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val art = Landscape(context, privateId("gallery-tour-large-editor"))
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.AppSettings)
+        try {
+            runBlocking { art.save(requireNotNull(BitmapFactory.decodeResource(context.resources, R.drawable.scene_fjord)), Framing()) }
+            compose.setContent {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                    LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                        CompositionLocalProvider(LocalLandscape provides art) {
+                            NavigationRoot(backStack = stack, airPodsViewModel = model)
+                        }
+                    }
+                }
+            }
+            compose.onNodeWithContentDescription(context.getString(R.string.scene_edit)).performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(R.string.scene_position)).performScrollTo().performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.scene_pan_y)).performScrollTo().assertIsDisplayed()
+            for (label in listOf(R.string.reset, R.string.scene_use)) {
+                compose.onNodeWithText(context.getString(label)).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            }
+            val editor = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
+            File(outputDir, "gallery-crop-200.png").outputStream().use { editor.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            compose.onNodeWithContentDescription(context.getString(android.R.string.cancel)).performScrollTo().performClick()
+            compose.onNode(isDialog()).assertDoesNotExist()
+        } finally {
+            runBlocking { art.remove() }
+        }
+    }
+
     @Test fun deviceDetails() {
         val model = AirPodsViewModel().apply { activateDemoMode() }
         val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Accessibility)
@@ -400,7 +438,7 @@ class ScreenshotTour {
             }
         }
         save("app-09-settings-glacier-dark")
-        compose.onRoot().performTouchInput { swipeUp() }
+        scrollAboveDock(R.string.andpop_trademark)
         save("app-10-settings-glacier-dark-scrolled")
         compose.runOnIdle { dark = false }
         save("app-11-settings-glacier-light-scrolled")
@@ -488,7 +526,7 @@ class ScreenshotTour {
                         else -> EqualizerScreen(
                             state = demoState,
                             setCustomEqEnabled = {},
-                            setCustomEq = { _, _, _ -> },
+                            setCustomEq = { _, _, _ -> true },
                         )
                     }
                 }

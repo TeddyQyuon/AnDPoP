@@ -70,7 +70,9 @@ fun EqualizerRoute(viewModel: AirPodsViewModel) {
     EqualizerScreen(
         state = state,
         setCustomEqEnabled = viewModel::setCustomEqEnabled,
-        setCustomEq = viewModel::setCustomEq,
+        setCustomEq = { low, mid, high ->
+            viewModel.updateEqualizer(viewModel.uiState.value.customEq.copy(low = low, mid = mid, high = high))
+        },
     )
 }
 
@@ -78,7 +80,7 @@ fun EqualizerRoute(viewModel: AirPodsViewModel) {
 fun EqualizerScreen(
     state: AirPodsUiState,
     setCustomEqEnabled: (Boolean) -> Unit,
-    setCustomEq: (Int, Int, Int) -> Unit,
+    setCustomEq: (Int, Int, Int) -> Boolean,
 ) {
     val eq = state.customEq
     val custom = eq.isEnabled()
@@ -86,7 +88,14 @@ fun EqualizerScreen(
     var mid by remember(eq.mid) { mutableIntStateOf(eqStepFromValue(eq.mid)) }
     var high by remember(eq.high) { mutableIntStateOf(eqStepFromValue(eq.high)) }
 
-    fun send() = setCustomEq(eqValueFromStep(low), eqValueFromStep(mid), eqValueFromStep(high))
+    fun send() {
+        if (!setCustomEq(eqValueFromStep(low), eqValueFromStep(mid), eqValueFromStep(high))) {
+            // A rejected write leaves the model unchanged, so remember(eq) alone cannot reset the preview.
+            low = eqStepFromValue(eq.low)
+            mid = eqStepFromValue(eq.mid)
+            high = eqStepFromValue(eq.high)
+        }
+    }
 
     AndpopDetailPage(title = stringResource(R.string.equalizer)) {
         Spacer(Modifier.height(16.dp))
