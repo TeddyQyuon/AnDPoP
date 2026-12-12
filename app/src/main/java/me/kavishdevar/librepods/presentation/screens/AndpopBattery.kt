@@ -160,6 +160,7 @@ internal fun BatterySection(
     onQuickView: () -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
+    var inspected by rememberSaveable(model?.name, items.size) { mutableStateOf<DeviceArtKind?>(null) }
     Column(Modifier.fillMaxWidth()) {
         if (items.all { it.level == null }) {
             Text(
@@ -172,7 +173,6 @@ internal fun BatterySection(
             )
         } else BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             val compact = maxWidth >= 276.dp && LocalDensity.current.fontScale <= 1.25f
-            var inspected by rememberSaveable(model?.name, items.size) { mutableStateOf<DeviceArtKind?>(null) }
             val single = items.firstOrNull { it.art == inspected }
             val artwork = if (single != null) listOf(single) else items.filter {
                 it.art != DeviceArtKind.Case || items.size == 1
@@ -184,7 +184,7 @@ internal fun BatterySection(
                     .semantics { contentDescription = details },
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     artwork.forEach { item ->
-                        BatteryArtwork(item, model, Modifier.width(120.dp).height(114.dp))
+                        BatteryArtwork(item, model, Modifier.width(126.dp).height(122.dp))
                     }
                 }
                 fun select(item: DashboardBattery) {
@@ -224,7 +224,11 @@ internal fun BatterySection(
                     tint = palette.on2,
                 )
             }
-            Text(
+            if (inspected != null && !refreshing) {
+                TextButton(onClick = { inspected = null }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tool_restore_buds), style = AndpopType.label)
+                }
+            } else Text(
                 if (refreshing) stringResource(R.string.andpop_checking_battery) else "",
                 Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 color = palette.on3,
@@ -268,7 +272,7 @@ private fun BatteryCell(item: DashboardBattery, selected: Boolean, modifier: Mod
 @Composable
 private fun MaxPhoto(modifier: Modifier) {
     Box(
-        modifier.aspectRatio(330f / 315f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFF3F5F6)),
+        modifier.aspectRatio(330f / 315f).clip(RoundedCornerShape(22.dp)).background(LocalAndpopPalette.current.s1),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.andpop_max_photo), null, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop)
@@ -290,7 +294,7 @@ private fun BatteryArtwork(item: DashboardBattery, model: AirPodsBase?, modifier
                 contentScale = ContentScale.Fit,
             )
         } else {
-            DeviceArt(item.art, Modifier.size(56.dp), LocalAndpopPalette.current.on2)
+            DeviceArt(item.art, Modifier.fillMaxHeight().aspectRatio(1f), LocalAndpopPalette.current.on)
         }
     }
 }
@@ -473,11 +477,12 @@ private fun SheetBatteryRow(item: DashboardBattery, model: AirPodsBase?, shape: 
 
 @DrawableRes
 private fun batteryArtwork(model: AirPodsBase?, kind: DeviceArtKind): Int {
+    // Other models use the existing scalable illustration instead of tiny placeholder PNGs.
     val usesPhoto = model is AirPodsPro2USBC || model is AirPodsPro2Lightning
     return when (kind) {
-        DeviceArtKind.Left -> if (usesPhoto) R.drawable.amber_pro_2_left else model?.leftBudsRes ?: 0
-        DeviceArtKind.Right -> if (usesPhoto) R.drawable.amber_pro_2_right else model?.rightBudsRes ?: 0
-        DeviceArtKind.Case -> if (usesPhoto) R.drawable.amber_pro_2_case else model?.caseRes ?: 0
+        DeviceArtKind.Left -> if (usesPhoto) R.drawable.amber_pro_2_left else 0
+        DeviceArtKind.Right -> if (usesPhoto) R.drawable.amber_pro_2_right else 0
+        DeviceArtKind.Case -> if (usesPhoto) R.drawable.amber_pro_2_case else 0
         DeviceArtKind.Headphones -> R.drawable.andpop_max_photo
         else -> 0
     }

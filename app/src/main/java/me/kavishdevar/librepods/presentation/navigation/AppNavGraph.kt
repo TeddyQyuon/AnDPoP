@@ -370,7 +370,8 @@ internal fun AppNavGraph(
                 }
             },
             transitionSpec = {
-                slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 }
+                if (backStack.last() in homeTabs) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                else slideInHorizontally(tween(280)) { it } togetherWith slideOutHorizontally(tween(280)) { -it / 4 }
             },
             popTransitionSpec = {
                 slideInHorizontally { -it / 4 } togetherWith slideOutHorizontally { it }

@@ -421,4 +421,7 @@
     <string name="devices_samples">Demo pairs keep separate settings until you exit demo mode.</string>
     <string name="devices_permission">Allow Nearby devices to see paired AirPods.</string>
     <string name="devices_empty">No compatible pair found. Check Bluetooth settings.</string>
+    <string name="scene_none">No matching settings. Try “color” or “wallpaper”.</string>
+    <string name="tool_restore_buds">Show both</string>
+    <string name="tool_eq_summary">Low %1$d, mid %2$d, high %3$d</string>
 </resources>

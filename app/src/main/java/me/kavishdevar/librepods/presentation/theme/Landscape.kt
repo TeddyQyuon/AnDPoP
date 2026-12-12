@@ -157,22 +157,26 @@ internal fun LandscapeLayer(hero: Boolean = false, scroll: Int = 0) {
     val custom = landscape?.scene == Scene.Photo && photo != null
     val scene = landscape?.scene?.takeUnless { it == Scene.Photo } ?: Scene.Fjord
     val dim = (scroll / 420f).coerceIn(0f,1f)
-    val wash = if (!hero) .84f else if (custom || !palette.dark) .74f else .45f
+    val wash = when {
+        !hero -> if (palette.dark) .78f else .86f
+        custom || !palette.dark -> .78f
+        else -> .60f
+    }
     Box(Modifier.fillMaxSize().clipToBounds().background(palette.bg)) {
         if (custom && photo != null && landscape != null) {
             FramedPhoto(photo, landscape.crop, Modifier.fillMaxSize())
         } else {
             Image(painterResource(scene.photo), null, Modifier.fillMaxSize().graphicsLayer {
-                if (hero) translationY = -size.height * .11f
+                if (hero) translationY = -size.height * .04f
             }, contentScale = ContentScale.Crop)
         }
         val bg = palette.bg
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to bg.copy(alpha = wash), .20f to bg.copy(alpha = wash),
-            .32f to bg.copy(alpha = if (hero) .09f else wash),
-            .47f to bg.copy(alpha = if (hero) wash * .72f else wash),
-            .57f to bg.copy(alpha = max(.66f, wash)),
-            .88f to bg, 1f to bg,
+            0f to bg.copy(alpha = wash), .30f to bg.copy(alpha = wash),
+            .44f to bg.copy(alpha = if (hero) .12f else wash),
+            .56f to bg.copy(alpha = if (hero) wash * .64f else wash),
+            .72f to bg.copy(alpha = max(.70f, wash)),
+            1f to bg,
         )).background(bg.copy(alpha = dim * .68f)))
     }
 }

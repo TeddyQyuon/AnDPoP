@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -86,7 +87,7 @@ internal fun AndpopSectionHeader(text: String, modifier: Modifier = Modifier, tr
         modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 22.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, color = palette.on2, style = AndpopType.section)
+        Text(text, Modifier.weight(1f).semantics { heading() }, color = palette.on, style = AndpopType.titleSmall)
         trailing?.invoke(this)
     }
 }
@@ -368,7 +369,7 @@ internal fun AndpopDetailPage(
     Box(modifier.fillMaxSize()) {
         me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
         Column(
-        Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 16.dp),
+        Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(scrollState).padding(horizontal = 16.dp),
     ) {
         AndpopPageHeader(title, subtitle)
         content()
@@ -569,6 +570,14 @@ internal fun AndpopSegmentedRow(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalAndpopPalette.current
+    if (LocalDensity.current.fontScale >= 1.4f) {
+        AndpopGroup(modifier.selectableGroup()) {
+            options.forEachIndexed { index, label ->
+                row { shape -> AndpopRadioRow(shape, label, selectedIndex == index, { onSelect(index) }) }
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).border(BorderStroke(1.dp, palette.line2), shape).selectableGroup(),

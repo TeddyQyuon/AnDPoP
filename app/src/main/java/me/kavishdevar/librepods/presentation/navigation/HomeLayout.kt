@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package me.kavishdevar.librepods.presentation.navigation
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -45,7 +46,9 @@ internal val homeTabs = listOf(Screen.Dashboard, Screen.Sound, Screen.AppSetting
 internal fun HomeLayout(stack: SnapshotStateList<Screen>, connected: Boolean, content: @Composable () -> Unit) {
     val current = stack.last()
     val p = LocalAndpopPalette.current
-    Column(Modifier.fillMaxSize().background(p.bg), horizontalAlignment = Alignment.CenterHorizontally) {
+    // Reserve the system bars once for all three tabs. Detail pages use StyledScaffold.
+    val tabInsets = if (current in homeTabs) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier
+    Column(Modifier.fillMaxSize().background(p.bg).then(tabInsets), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         if (current in homeTabs) {
             val tabs = buildList {
@@ -56,16 +59,16 @@ internal fun HomeLayout(stack: SnapshotStateList<Screen>, connected: Boolean, co
             val shape = RoundedCornerShape(40.dp)
             Row(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                    .then(if (current == Screen.Dashboard) Modifier.navigationBarsPadding() else Modifier)
                     .padding(horizontal = 12.dp, vertical = 5.dp)
                     .clip(shape).background(p.s1).border(1.dp, p.line2, shape).padding(5.dp).selectableGroup(),
             ) {
                 tabs.forEach { (target, label, icon) ->
                     val active = current == target
-                    val tint = if (active) p.onPc else p.on2
+                    val tint = animateColorAsState(if (active) p.onPc else p.on2, label = "Tab ink").value
+                    val fill = animateColorAsState(if (active) p.pc else p.s1, label = "Tab fill").value
                     Column(
                         Modifier.weight(1f).heightIn(min = 54.dp).clip(shape)
-                            .background(if (active) p.pc else p.s1)
+                            .background(fill)
                             .selectable(active, role = Role.Tab) {
                                 if (current != target && stack.last() == current) {
                                     if (current != Screen.Dashboard && stack.size > 1) stack.removeAt(stack.lastIndex)

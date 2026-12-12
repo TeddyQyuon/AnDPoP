@@ -95,7 +95,7 @@ fun EqualizerScreen(
             selectedIndex = if (custom) 1 else 0,
             onSelect = { setCustomEqEnabled(it == 1) },
         )
-        EqCurve(low, mid, high, Modifier.padding(top = 12.dp).alpha(if (custom) 1f else 0.55f))
+        EqCurve(if (custom) low else 0, if (custom) mid else 0, if (custom) high else 0, Modifier.padding(top = 12.dp).alpha(if (custom) 1f else 0.55f))
         if (custom) {
             val bands = listOf(
                 Triple(R.string.andpop_eq_low, low) { v: Int -> low = v },
@@ -146,22 +146,32 @@ internal fun EqCurve(low: Int, mid: Int, high: Int, modifier: Modifier = Modifie
             fun y(step: Int) = h / 2 - step * (h / 2 - 8.dp.toPx()) / EQ_STEPS
             val dash = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx()))
             drawLine(palette.line2, Offset(0f, h / 2), Offset(w, h / 2), 1.dp.toPx(), pathEffect = dash)
-            drawLine(palette.line, Offset(w / 2, 0f), Offset(w / 2, h), 1.dp.toPx())
-            drawLine(palette.line, Offset(0f, 0f), Offset(w, 0f), 1.dp.toPx())
-            drawLine(palette.line, Offset(0f, h), Offset(w, h), 1.dp.toPx())
+            val edge = 9.dp.toPx()
+            fun sample(fraction: Float): Offset {
+                val a = if (fraction <= .5f) low else mid
+                val b = if (fraction <= .5f) mid else high
+                val t = if (fraction <= .5f) fraction * 2 else fraction * 2 - 1
+                val smooth = t * t * (3 - 2 * t)
+                return Offset(edge + (w - 2 * edge) * fraction, y(a) + (y(b) - y(a)) * smooth)
+            }
             val curve = Path().apply {
                 moveTo(0f, y(low))
-                cubicTo(w / 6, y(low), w * 0.27f, y(mid), w / 2, y(mid))
-                cubicTo(w * 0.73f, y(mid), w * 5 / 6, y(high), w, y(high))
+                for (i in 0..80) {
+                    val at = sample(i / 80f)
+                    lineTo(at.x, at.y)
+                    if (i % 2 == 0) {
+                        val alpha = .12f + .24f * kotlin.math.sin(i * .335f).let { it * it }
+                        drawLine(palette.pri.copy(alpha = alpha), at.copy(y = at.y + 5.dp.toPx()),
+                            Offset(at.x, h), 2.dp.toPx(), cap = StrokeCap.Round)
+                    }
+                }
+                lineTo(w, y(high))
             }
-            val fill = Path().apply {
-                addPath(curve)
-                lineTo(w, h)
-                lineTo(0f, h)
-                close()
+            drawPath(curve, palette.pri, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+            for (point in listOf(0f, .5f, 1f)) {
+                drawCircle(palette.pri, 6.dp.toPx(), sample(point))
+                drawCircle(palette.s1, 3.5.dp.toPx(), sample(point))
             }
-            drawPath(fill, palette.pri.copy(alpha = 0.16f))
-            drawPath(curve, palette.pri, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
         }
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),

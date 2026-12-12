@@ -203,7 +203,8 @@ internal fun DashboardContent(
     val scroll = rememberScrollState()
 
     Box(Modifier.fillMaxSize().blur(blur), contentAlignment = Alignment.TopCenter) {
-        LandscapeLayer(hero = true, scroll = scroll.value)
+        LandscapeLayer(hero = connected && !state.isDemoMode,
+            scroll = (scroll.value / androidx.compose.ui.platform.LocalDensity.current.density).toInt())
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(scroll)
@@ -236,6 +237,7 @@ internal fun DashboardContent(
                         title = if (connected) state.deviceName.ifBlank { model?.displayName ?: stringResource(R.string.andpop_airpods_fallback) }
                             else state.deviceName.ifBlank { stringResource(R.string.andpop_pair_title) },
                         model = model,
+                        onDevices = { onDeviceControl(DashboardDeviceControl.Devices) },
                         rename = if (connected) ({ onDeviceControl(DashboardDeviceControl.Rename) }) else null,
                         status = when {
                             connected -> Triple(stringResource(R.string.andpop_connected), PillTone.Success, false)
@@ -330,7 +332,7 @@ private fun DashboardTopBar(
     val palette = LocalAndpopPalette.current
     val accountLabel = stringResource(R.string.andpop_account)
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -371,6 +373,7 @@ private fun HeroCard(
     title: String,
     model: AirPodsBase?,
     rename: (() -> Unit)?,
+    onDevices: () -> Unit,
     status: Triple<String, PillTone, Boolean>,
     content: @Composable () -> Unit,
 ) {
@@ -388,20 +391,21 @@ private fun HeroCard(
                 if (rename != null) Icon(AndpopIcons.ChevronRight, null, Modifier.size(22.dp), tint = palette.on2)
             }
             FlowRow(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(onClickLabel = stringResource(R.string.devices_title), onClick = onDevices),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
+                StatusPill(status.first, status.second, pulsing = status.third)
                 val modelLabel = when (model) {
                     is AirPodsPro2USBC -> stringResource(R.string.andpop_pro2_usb)
                     is AirPodsPro2Lightning -> stringResource(R.string.andpop_pro2_lightning)
                     else -> model?.name
                 }
                 if (!modelLabel.isNullOrBlank()) {
-                    Text(modelLabel, color = palette.on2, style = AndpopType.bodySmall)
+                    Text(modelLabel, color = palette.on, style = AndpopType.caption)
                 }
-                StatusPill(status.first, status.second, pulsing = status.third)
             }
         }
         content()

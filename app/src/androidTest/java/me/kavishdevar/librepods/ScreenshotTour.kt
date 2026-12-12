@@ -9,7 +9,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
-import me.kavishdevar.librepods.presentation.navigation.AppNavGraph
+import me.kavishdevar.librepods.presentation.navigation.NavigationRoot
+import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import me.kavishdevar.librepods.presentation.navigation.Screen
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -159,18 +162,49 @@ class ScreenshotTour {
         val stack = mutableStateListOf<Screen>(Screen.Dashboard)
         compose.setContent {
             LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Wallpaper) {
-                AppNavGraph(backStack = stack, airPodsViewModel = model)
+                NavigationRoot(backStack = stack, airPodsViewModel = model)
             }
         }
         save("gallery-device")
         for ((screen, name) in listOf(Screen.Sound to "sound", Screen.History to "history",
-            Screen.Find to "find", Screen.Routines to "routines")) {
+            Screen.Find to "find", Screen.Routines to "routines", Screen.Devices to "devices",
+            Screen.AppSettings to "settings", Screen.Equalizer to "equalizer", Screen.AirPodsSettings to "controls")) {
             compose.runOnIdle {
                 if (stack.size > 1) stack.removeAt(stack.lastIndex)
                 stack.add(screen)
             }
             save("gallery-" + name)
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun tabletAndLargeText() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.History)
+        var tablet by mutableStateOf(true)
+        compose.setContent {
+            val config = if (tablet) DeviceConfigurationOverride.ForcedSize(DpSize(960.dp, 680.dp))
+                else DeviceConfigurationOverride.FontScale(2f)
+            DeviceConfigurationOverride(config) {
+                LibrePodsTheme(darkTheme = !tablet, m3eEnabled = true, tint = AndpopTint.Glacier) {
+                    NavigationRoot(backStack = stack, airPodsViewModel = model)
+                }
+            }
+        }
+        save("gallery-tablet-history-light")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithContentDescription(context.getString(R.string.andpop_account)).assertExists()
+        compose.runOnIdle { tablet = false; stack[1] = Screen.Sound }
+        save("gallery-sound-200")
+        for (label in listOf(R.string.tool_device, R.string.andpop_sound, R.string.settings)) {
+            compose.onNodeWithContentDescription(context.getString(label)).assertIsDisplayed()
+                .assertHasClickAction().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        }
+        compose.onNodeWithContentDescription(context.getString(R.string.settings)).performClick()
+        compose.onNodeWithText(context.getString(R.string.andpop_theme_dark)).performScrollTo().assertIsDisplayed()
+        save("gallery-settings-200")
+        compose.onNodeWithContentDescription(context.getString(R.string.tool_device)).performClick()
+        save("gallery-device-200")
     }
 
     @Test fun settingsScreen() {

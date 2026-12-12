@@ -2,6 +2,17 @@
 package me.kavishdevar.librepods.presentation.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import me.kavishdevar.librepods.presentation.theme.AndpopType
+import me.kavishdevar.librepods.presentation.theme.LocalAndpopPalette
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -65,36 +76,48 @@ internal fun SoundScreen(model: AirPodsViewModel, state: AirPodsUiState, navigat
     val profiles = ListeningProfile.entries.filter { it.supported(state) }
     val openEq = { navigate(Screen.Equalizer) }
     AndpopDetailPage(stringResource(R.string.andpop_sound), subtitle = state.deviceName) {
-        AndpopGroup(Modifier.padding(top = 12.dp)) {
-            row { shape ->
-                AndpopRow(shape, stringResource(R.string.equalizer), icon = AndpopIcons.Equalizer,
-                    value = stringResource(if (eq.isEnabled()) R.string.custom else R.string.recommended), onClick = openEq)
-            }
-        }
+        val p = LocalAndpopPalette.current
         fun step(value: Int) = if (eq.isEnabled()) eqStepFromValue(value) else 0
-        EqCurve(step(eq.low), step(eq.mid), step(eq.high), Modifier.padding(top = 4.dp)
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.equalizer), onClick = openEq))
+        val summary = stringResource(R.string.tool_eq_summary, step(eq.low), step(eq.mid), step(eq.high))
+        AndpopCard(Modifier.padding(top = 12.dp).clickable(role = Role.Button, onClick = openEq)
+            .semantics { stateDescription = summary }) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.equalizer), Modifier.weight(1f), color = p.on, style = AndpopType.titleSmall)
+                Icon(AndpopIcons.ChevronRight, null, Modifier.size(20.dp), tint = p.on2)
+            }
+            EqCurve(step(eq.low), step(eq.mid), step(eq.high))
+        }
         if (profiles.isNotEmpty()) {
-            AndpopSectionHeader(stringResource(R.string.tool_profiles))
-            AndpopFootnote(stringResource(R.string.tool_replace))
-            AndpopGroup(Modifier.padding(top = 12.dp)) {
+            val large = LocalDensity.current.fontScale >= 1.3f
+            AndpopSectionHeader(stringResource(R.string.tool_profiles)) {
+                if (!large) AndpopTextButton(stringResource(R.string.tool_routines), { navigate(Screen.Routines) })
+            }
+            if (large) AndpopTonalButton(stringResource(R.string.tool_routines), { navigate(Screen.Routines) })
+            Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 profiles.forEach { profile ->
-                    row { shape ->
-                        AndpopRadioRow(shape, stringResource(profile.title), profile.matches(state),
-                            onClick = { profile.applyTo(model) }, supporting = stringResource(profile.description),
-                            icon = when (profile) {
-                                ListeningProfile.Balanced -> AndpopIcons.ModeNoiseCancellation
-                                ListeningProfile.Focus -> AndpopIcons.Moon
-                                ListeningProfile.Commute -> AndpopIcons.ModeAdaptive
-                                ListeningProfile.Voices -> AndpopIcons.Chat
-                            })
+                    val selected = profile.matches(state)
+                    val icon = when (profile) {
+                        ListeningProfile.Balanced -> AndpopIcons.ModeNoiseCancellation
+                        ListeningProfile.Focus -> AndpopIcons.Moon
+                        ListeningProfile.Commute -> AndpopIcons.ModeAdaptive
+                        ListeningProfile.Voices -> AndpopIcons.Chat
+                    }
+                    AndpopCard(Modifier.selectable(selected, role = Role.RadioButton) { profile.applyTo(model) },
+                        color = if (selected) p.pc else p.s1.copy(alpha = .80f)) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            Icon(icon, null, Modifier.size(23.dp), tint = if (selected) p.onPc else p.pri)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(profile.title), color = if (selected) p.onPc else p.on, style = AndpopType.titleSmall)
+                                Text(stringResource(profile.description), color = if (selected) p.onPc else p.on2, style = AndpopType.supporting)
+                            }
+                            if (selected) Icon(AndpopIcons.Check, null, tint = p.onPc)
+                        }
                     }
                 }
-                row { shape ->
-                    AndpopRow(shape, stringResource(R.string.tool_routines), icon = AndpopIcons.Auto,
-                        onClick = { navigate(Screen.Routines) })
-                }
             }
+            AndpopFootnote(stringResource(R.string.tool_replace))
             DashboardListeningModes(state) { model.setControlCommandInt(Command.LISTENING_MODE, it.ordinal + 1) }
         }
         if (state.hasConversation() || Capability.ADAPTIVE_VOLUME in state.capabilities ||

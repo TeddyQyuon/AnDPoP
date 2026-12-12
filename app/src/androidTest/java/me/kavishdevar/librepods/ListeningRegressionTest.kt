@@ -64,6 +64,40 @@ class ListeningRegressionTest {
         }
     }
 
+    @Test fun settingsSearchFindsDevicesAndHandlesEmptyResults() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.AppSettings)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true) {
+                me.kavishdevar.librepods.presentation.navigation.NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextReplacement("no-such-setting")
+        compose.onNodeWithText(context.getString(R.string.scene_none)).assertExists()
+        val title = context.getString(R.string.devices_title)
+        compose.onNode(hasSetTextAction()).performTextReplacement(title)
+        compose.onNodeWithText(title).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(Screen.Devices, stack.last()) }
+    }
+
+    @Test fun findPulseFoundAndResetDoNotSimulateDistance() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Find)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                me.kavishdevar.librepods.presentation.navigation.NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun tap(label: Int) = compose.onNodeWithText(context.getString(label)).performScrollTo().performClick()
+        tap(R.string.tool_pulse)
+        tap(R.string.tool_stop_pulse)
+        tap(R.string.tool_mark)
+        compose.onNodeWithText(context.getString(R.string.tool_found)).assertExists()
+        tap(R.string.tool_again)
+        compose.onNodeWithText(context.getString(R.string.tool_no_signal)).assertExists()
+        assertNull(model.nearbySignal())
+    }
+
     @Test fun galleryHasNineImagesAndZoomCoversBothOrientations() {
         val builtIn = Scene.entries.filter { it != Scene.Photo }
         assertEquals(9, builtIn.map { it.photo }.distinct().size)

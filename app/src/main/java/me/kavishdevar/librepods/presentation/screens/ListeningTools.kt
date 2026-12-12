@@ -102,15 +102,13 @@ private fun BatteryHistory(store: ListeningStore, state: AirPodsUiState) {
         listOf(DeviceArtKind.Headphones to R.string.andpop_headphones)
     } else listOf(DeviceArtKind.Left to R.string.andpop_left, DeviceArtKind.Right to R.string.andpop_right,
         DeviceArtKind.Case to R.string.andpop_case)
-    var selected by rememberSaveable(parts.size) { mutableIntStateOf(0) }
+    var selection by rememberSaveable(parts.size) { mutableIntStateOf(0) }
+    val selected = selection.coerceIn(parts.indices)
     var period by rememberSaveable { mutableIntStateOf(0) }
     AndpopDetailPage(stringResource(R.string.tool_battery_history), subtitle = state.deviceName) {
-        AndpopGroup(Modifier.padding(top = 12.dp)) {
-            parts.forEachIndexed { index, (_, label) ->
-                row { shape ->
-                    AndpopRadioRow(shape, stringResource(label), selected == index, { selected = index })
-                }
-            }
+        if (parts.size > 1) {
+            AndpopSegmentedRow(parts.map { stringResource(it.second) }, selected,
+                { selection = it }, Modifier.padding(top = 16.dp))
         }
         AndpopSegmentedRow(listOf(stringResource(R.string.tool_today), stringResource(R.string.tool_week)),
             period, { period = it }, Modifier.padding(vertical = 16.dp))

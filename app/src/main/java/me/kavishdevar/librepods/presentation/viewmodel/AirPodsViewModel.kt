@@ -250,7 +250,9 @@ class AirPodsViewModel(
     }
 
     private fun startDemo() {
-        val buds = demoState.copy(isDemoMode = true)
+        val pro = requireNotNull(AirPodsModels.getModelByModelNumber("A3047"))
+        val buds = demoState.copy(isDemoMode = true, actualModel = "A3047", modelName = pro.displayName,
+            instance = demoInstance.copy(model = pro, actualModelNumber = "A3047"), capabilities = pro.capabilities)
         val max = requireNotNull(AirPodsModels.getModelByModelNumber("A3184"))
         val title = "[DEMO] " + max.displayName
         demoPairs[buds.actualModel] = buds

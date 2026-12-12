@@ -42,18 +42,10 @@ import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 
 @Composable
-internal fun NavigationRoot(
-    showReleaseNotes: Boolean = false,
-    updatesShown: () -> Unit = {},
-    showOnboarding: Boolean = false,
-    onboardingComplete: () -> Unit = {},
-    airPodsViewModel: AirPodsViewModel,
-    accountViewModel: AccountViewModel? = null,
-    onAccount: () -> Unit = {},
-) {
+private fun rememberHomeStack(showOnboarding: Boolean, showReleaseNotes: Boolean): SnapshotStateList<Screen> {
     // Keep Settings and its ActivityResult registration alive across configuration
     // changes. Never restore device commands or skip first-run onboarding.
-    val backStack = rememberSaveable(saver = Saver<SnapshotStateList<Screen>, Boolean>(
+    return rememberSaveable(saver = Saver<SnapshotStateList<Screen>, Boolean>(
         save = { it.lastOrNull() == Screen.AppSettings },
         restore = { settings ->
             if (settings && !showOnboarding && !showReleaseNotes)
@@ -69,7 +61,19 @@ internal fun NavigationRoot(
             }
         )
     }
+}
 
+@Composable
+internal fun NavigationRoot(
+    showReleaseNotes: Boolean = false,
+    updatesShown: () -> Unit = {},
+    showOnboarding: Boolean = false,
+    onboardingComplete: () -> Unit = {},
+    airPodsViewModel: AirPodsViewModel,
+    accountViewModel: AccountViewModel? = null,
+    onAccount: () -> Unit = {},
+    backStack: SnapshotStateList<Screen> = rememberHomeStack(showOnboarding, showReleaseNotes),
+) {
     val accountState = accountViewModel?.state?.collectAsState()?.value
     LaunchedEffect(accountState?.open) {
         if (accountState?.open == true && backStack.lastOrNull() !is Screen.Account) {

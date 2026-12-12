@@ -136,8 +136,11 @@ fun AppSettingsScreen(
     var devTapCount by remember { mutableIntStateOf(0) }
 
     var query by rememberSaveable { mutableStateOf("") }
-    fun matches(vararg ids: Int) = query.isBlank() || ids.any {
-        resources.getString(it).contains(query.trim(), ignoreCase = true)
+    var hasResults = false
+    fun matches(vararg ids: Int): Boolean {
+        val hit = query.isBlank() || ids.any { resources.getString(it).contains(query.trim(), ignoreCase = true) }
+        if (hit) hasResults = true
+        return hit
     }
     val scroll = rememberScrollState()
     LaunchedEffect(query) { if (query.isNotEmpty()) scroll.scrollTo(0) }
@@ -430,7 +433,8 @@ fun AppSettingsScreen(
         )
 
         }
-        Spacer(Modifier.height(110.dp))
+        if (!hasResults) InfoBanner(stringResource(R.string.scene_none), Modifier.padding(top = 12.dp))
+        Spacer(Modifier.height(32.dp))
 
         if (showPrivacy) {
             AlertDialog(

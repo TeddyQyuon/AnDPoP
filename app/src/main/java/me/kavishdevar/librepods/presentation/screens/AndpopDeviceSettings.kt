@@ -123,22 +123,27 @@ internal fun DashboardTools(connected: Boolean, modes: Boolean, open: (Dashboard
         add(Triple(DashboardDeviceControl.History, R.string.tool_history, AndpopIcons.Battery))
         if (connected && modes) add(Triple(DashboardDeviceControl.Routines, R.string.tool_routines, AndpopIcons.Auto))
     }
+    val large = LocalDensity.current.fontScale >= 1.3f
     @Composable fun tool(index: Int, modifier: Modifier) {
         val (target, label, icon) = tools[index]
-        Column(modifier.heightIn(min = 56.dp).clip(RoundedCornerShape(20.dp))
-            .background(p.s1.copy(alpha = .78f)).clickable(role = Role.Button) { open(target) }
-            .padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, null, Modifier.size(21.dp), tint = p.pri)
+        Row(modifier.heightIn(min = 50.dp).clickable(role = Role.Button) { open(target) }
+            .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+            Icon(icon, null, Modifier.size(18.dp), tint = p.pri)
             Text(stringResource(label), style = AndpopType.label, color = p.on)
         }
     }
-    if (LocalDensity.current.fontScale >= 1.3f) {
-        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            tools.indices.forEach { tool(it, Modifier.fillMaxWidth()) }
-        }
+    val shape = RoundedCornerShape(16.dp)
+    val panel = Modifier.fillMaxWidth().padding(top = 10.dp).clip(shape)
+        .background(p.s1.copy(alpha = .72f)).border(1.dp, p.line2, shape)
+    if (large) {
+        Column(panel) { tools.indices.forEach { tool(it, Modifier.fillMaxWidth()) } }
     } else {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            tools.indices.forEach { tool(it, Modifier.weight(1f)) }
+        Row(panel, verticalAlignment = Alignment.CenterVertically) {
+            tools.indices.forEach {
+                if (it != 0) Box(Modifier.size(1.dp, 18.dp).background(p.line2))
+                tool(it, Modifier.weight(1f))
+            }
         }
     }
 }
