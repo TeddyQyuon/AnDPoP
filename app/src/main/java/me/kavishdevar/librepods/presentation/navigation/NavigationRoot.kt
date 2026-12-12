@@ -1,39 +1,29 @@
 package me.kavishdevar.librepods.presentation.navigation
 
-import android.util.Log
 import androidx.compose.foundation.background
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.FilledTonalIconToggleButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.account.AccountViewModel
-import me.kavishdevar.librepods.presentation.MaterialIcons
-import me.kavishdevar.librepods.presentation.components.StyledIconButton
 import me.kavishdevar.librepods.presentation.components.StyledScaffold
 import me.kavishdevar.librepods.presentation.screens.AndpopDashboard
 import me.kavishdevar.librepods.presentation.screens.rememberListeningStore
@@ -124,55 +114,62 @@ internal fun NavigationRoot(
     // Head tracking starts and stops with its screen, so no screen needs a top-bar action.
     val actionButtons = emptyList<@Composable (backdrop: LayerBackdrop) -> Unit>()
 
-    val isWideTwoPane = LocalConfiguration.current.screenWidthDp >= 840 &&
-        backStack.firstOrNull() == Screen.Dashboard &&
-        currentScreen !in homeTabs &&
-        currentScreen != Screen.Onboarding &&
-        currentScreen !is Screen.Account
-
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val accountInitials = if (accountState?.signedIn == true) {
         accountState.email.trim().take(2).uppercase().ifBlank { "AN" }
     } else null
 
-    if (isWideTwoPane) {
-        Row(Modifier.fillMaxSize().background(palette.bg)) {
-            Box(Modifier.width(400.dp).fillMaxHeight()) {
-                AndpopDashboard(
-                    viewModel = airPodsViewModel,
-                    accountInitials = accountInitials,
-                    listeningStore = store,
-                    onAccount = {
-                        if (accountViewModel != null) {
-                            accountViewModel.page(me.kavishdevar.librepods.account.AccountPage.Profile)
-                            backStack.add(Screen.Account(loginFirst = false))
-                        } else {
-                            onAccount()
-                        }
-                    },
-                    onDeviceControl = { control ->
-                        val target = control.destination()
-                        if (target != backStack.last()) {
+    // Use actual content bounds, including split-screen and resized windows.
+    BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg)) {
+        val twoPane = maxWidth >= 840.dp && backStack.firstOrNull() == Screen.Dashboard &&
+            currentScreen !in homeTabs && currentScreen != Screen.Onboarding && currentScreen !is Screen.Account
+        val fullWidth = currentScreen == Screen.Dashboard || currentScreen == Screen.Onboarding || currentScreen is Screen.Account
+        Row(Modifier.fillMaxSize()) {
+            if (twoPane) {
+                Box(Modifier.width(400.dp).fillMaxHeight()) {
+                    AndpopDashboard(
+                        viewModel = airPodsViewModel,
+                        accountInitials = accountInitials,
+                        listeningStore = store,
+                        onAccount = {
+                            if (accountViewModel != null) {
+                                accountViewModel.page(me.kavishdevar.librepods.account.AccountPage.Profile)
+                                backStack.add(Screen.Account(loginFirst = false))
+                            } else {
+                                onAccount()
+                            }
+                        },
+                        onDeviceControl = { control ->
+                            val target = control.destination()
+                            if (target != backStack.last()) {
+                                while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                                backStack.add(target)
+                            }
+                        },
+                        onAppSettings = {
                             while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                            backStack.add(target)
-                        }
-                    },
-                    onAppSettings = {
-                        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                        backStack.add(Screen.AppSettings)
-                    },
-                    onTroubleshooting = { backStack.add(Screen.Troubleshooting) },
-                )
+                            backStack.add(Screen.AppSettings)
+                        },
+                        onTroubleshooting = { if (backStack.last() != Screen.Troubleshooting) backStack.add(Screen.Troubleshooting) },
+                    )
+                }
             }
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
                 StyledScaffold(
                     visible = currentScreen.showTopBar,
                     title = title,
                     showBackButton = backStack.size > 1,
-                    onNavigateBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
+                    onNavigateBack = {
+                        // The routine editor handles Back before its enclosing list.
+                        if (backStack.size > 1) {
+                            if (backStack.last() == Screen.Routines && backDispatcher != null) backDispatcher.onBackPressed()
+                            else backStack.removeAt(backStack.lastIndex)
+                        }
+                    },
                     actionButtons = actionButtons,
                 ) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                        Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(palette.bg), contentAlignment = Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = if (fullWidth) 1200.dp else 560.dp).fillMaxSize()) {
                             AppNavGraph(
                                 showReleaseNotes = showReleaseNotes,
                                 updatesShown = updatesShown,
@@ -186,30 +183,6 @@ internal fun NavigationRoot(
                             )
                         }
                     }
-                }
-            }
-        }
-    } else {
-        StyledScaffold(
-            visible = currentScreen.showTopBar,
-            title = title,
-            showBackButton = backStack.size > 1,
-            onNavigateBack = { if (backStack.size > 1) backStack.removeAt(backStack.lastIndex) },
-            actionButtons = actionButtons,
-        ) {
-            Box(Modifier.fillMaxSize().background(palette.bg), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = if (currentScreen == Screen.Dashboard || currentScreen == Screen.Onboarding || currentScreen is Screen.Account) 1200.dp else 560.dp).fillMaxSize()) {
-                    AppNavGraph(
-                        showReleaseNotes = showReleaseNotes,
-                        updatesShown = updatesShown,
-                        showOnboarding = showOnboarding,
-                        onboardingComplete = onboardingComplete,
-                        backStack = backStack,
-                        listeningStore = store,
-                        airPodsViewModel = airPodsViewModel,
-                        accountViewModel = accountViewModel,
-                        onAccount = onAccount,
-                    )
                 }
             }
         }

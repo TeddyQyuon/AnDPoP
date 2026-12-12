@@ -156,9 +156,9 @@ internal fun LandscapeLayer(hero: Boolean = false, scroll: Int = 0) {
     val photo = landscape?.photo
     val custom = landscape?.scene == Scene.Photo && photo != null
     val scene = landscape?.scene?.takeUnless { it == Scene.Photo } ?: Scene.Fjord
-    val dim = (scroll / 420f).coerceIn(0f,1f)
+    val dim = (scroll / 280f).coerceIn(0f, 1f)
     val wash = when {
-        !hero -> if (palette.dark) .78f else .86f
+        !hero -> if (palette.dark) .84f else .89f
         custom || !palette.dark -> .78f
         else -> .60f
     }
@@ -173,8 +173,8 @@ internal fun LandscapeLayer(hero: Boolean = false, scroll: Int = 0) {
         val bg = palette.bg
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to bg.copy(alpha = wash), .30f to bg.copy(alpha = wash),
-            .44f to bg.copy(alpha = if (hero) .12f else wash),
-            .56f to bg.copy(alpha = if (hero) wash * .64f else wash),
+            .46f to bg.copy(alpha = if (hero && !custom) .24f else wash),
+            .56f to bg.copy(alpha = if (hero && !custom) wash * .76f else wash),
             .72f to bg.copy(alpha = max(.70f, wash)),
             1f to bg,
         )).background(bg.copy(alpha = dim * .68f)))

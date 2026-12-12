@@ -227,6 +227,30 @@ class ScreenshotTour {
         save("gallery-settings-200")
         compose.onNodeWithContentDescription(context.getString(R.string.tool_device)).performClick()
         save("gallery-device-200")
+        compose.onNodeWithText(context.getString(R.string.andpop_right)).performScrollTo().performClick()
+        save("gallery-battery-200")
+    }
+
+    @Test fun wallpaperAndRoutineTour() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.AppSettings)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true, tint = AndpopTint.Sage) {
+                NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun text(id: Int) = compose.onNodeWithText(context.getString(id))
+        text(R.string.scene_crescent).performScrollTo()
+        save("gallery-wallpapers-light")
+        text(R.string.scene_frosted).performScrollTo()
+        save("gallery-opacity-light")
+        text(R.string.tool_routines).performScrollTo().performClick()
+        text(R.string.tool_add).performScrollTo().performClick()
+        save("gallery-routine-editor")
+        text(android.R.string.cancel).performScrollTo().performClick()
+        text(R.string.tool_test).performScrollTo().performClick()
+        save("gallery-schedule-preview")
     }
 
     @Test fun settingsScreen() {

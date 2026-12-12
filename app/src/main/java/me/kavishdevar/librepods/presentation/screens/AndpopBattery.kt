@@ -241,12 +241,13 @@ internal fun BatterySection(
                         Modifier.size(20.dp).rotate(angle), tint = palette.on)
                 }
             }
+            if (!canRefresh && (!showBoth || large)) Box(Modifier.weight(1f))
             if (showBoth && !large) {
                 TextButton(onClick = { inspect(null) }, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.tool_restore_buds), style = AndpopType.label)
                 }
             }
-            TextButton(onClick = onQuickView, modifier = Modifier.weight(1.6f, fill = false)) {
+            TextButton(onClick = onQuickView, modifier = if (showBoth && !large) Modifier.weight(1.6f) else Modifier) {
                 Text(stringResource(R.string.andpop_battery_details), color = palette.on, style = AndpopType.button)
                 Icon(AndpopIcons.ChevronRight, null, Modifier.size(18.dp), tint = palette.on)
             }

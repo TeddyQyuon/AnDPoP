@@ -223,7 +223,13 @@ internal fun DashboardContent(
             )
 
             if (state.isDemoMode && onExitDemo != null) {
-                InfoBanner(
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) {
+                    Text(stringResource(R.string.andpop_demo_banner), Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        color = palette.on2, style = AndpopType.supporting)
+                    TextButton(onClick = onExitDemo, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.andpop_exit_demo), color = palette.pri, style = AndpopType.label)
+                    }
+                } else InfoBanner(
                     text = stringResource(R.string.andpop_demo_banner),
                     modifier = Modifier.padding(bottom = 12.dp),
                     icon = AndpopIcons.Sparkle,

@@ -165,6 +165,33 @@ class ListeningRegressionTest {
         text(R.string.andpop_right).assertIsNotSelected()
     }
 
+    @Test fun routineEditorBackRunToggleAndDelete() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Routines)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                me.kavishdevar.librepods.presentation.navigation.NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun text(id: Int) = compose.onNodeWithText(context.getString(id))
+        fun click(id: Int) = text(id).performScrollTo().performClick()
+        click(R.string.tool_add)
+        compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        text(R.string.tool_test).assertExists()
+        click(R.string.tool_add)
+        text(R.string.andpop_save).assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Study")
+        click(R.string.andpop_save)
+        click(R.string.tool_run)
+        compose.runOnIdle { assertTrue(ListeningProfile.Focus.matches(model.uiState.value)) }
+        click(R.string.tool_enabled)
+        text(R.string.tool_enabled).assertIsOff()
+        compose.onNodeWithText("Study").performScrollTo().performClick()
+        click(R.string.tool_delete)
+        compose.onNode(hasText(context.getString(R.string.tool_delete)) and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Study").assertDoesNotExist()
+    }
+
     @Test fun galleryHasNineImagesAndZoomCoversBothOrientations() {
         val builtIn = Scene.entries.filter { it != Scene.Photo }
         assertEquals(9, builtIn.map { it.photo }.distinct().size)
