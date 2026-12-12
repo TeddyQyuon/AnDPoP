@@ -6,6 +6,10 @@ import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -291,7 +295,12 @@ private fun RoutineForm(
     }
     AndpopDetailPage(stringResource(title), modifier = Modifier.imePadding()) {
         if (!preview) {
-            AndpopTextField(name, { name = it.take(32) }, stringResource(R.string.name), Modifier.padding(top = 12.dp))
+            val focus = LocalFocusManager.current
+            AndpopTextField(
+                name, { name = it.take(32) }, stringResource(R.string.name), Modifier.padding(top = 12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+            )
         }
         AndpopGroup(Modifier.padding(top = 12.dp)) {
             if (!preview) row { shape ->
