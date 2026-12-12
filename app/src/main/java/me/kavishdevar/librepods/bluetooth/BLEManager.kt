@@ -78,7 +78,7 @@ class BLEManager(private val context: Context) {
     }
 
     private var mBluetoothLeScanner: BluetoothLeScanner? = null
-    private var mScanCallback: ScanCallback? = null
+    @Volatile private var mScanCallback: ScanCallback? = null
     private var airPodsStatusListener: AirPodsStatusListener? = null
     private val deviceStatusMap = mutableMapOf<String, AirPodsStatus>()
     private val verifiedAddresses = mutableSetOf<String>()
@@ -147,6 +147,7 @@ class BLEManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun startScanning() {
+        stopScanning()
         try {
             Log.d(TAG, "Starting BLE scanner")
 
@@ -156,11 +157,6 @@ class BLEManager(private val context: Context) {
             if (btAdapter == null) {
                 Log.d(TAG, "No Bluetooth adapter available")
                 return
-            }
-
-            if (mBluetoothLeScanner != null && mScanCallback != null) {
-                mBluetoothLeScanner?.stopScan(mScanCallback)
-                mScanCallback = null
             }
 
             if (!btAdapter.isEnabled) {
@@ -193,11 +189,13 @@ class BLEManager(private val context: Context) {
 
             mScanCallback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
+                    if (mScanCallback !== this) return
                     processedAddresses.clear()
                     processScanResult(result)
                 }
 
                 override fun onBatchScanResults(results: List<ScanResult>) {
+                    if (mScanCallback !== this) return
                     processedAddresses.clear()
                     for (result in results.sortedByDescending { it.timestampNanos }) {
                         processScanResult(result)
@@ -205,6 +203,10 @@ class BLEManager(private val context: Context) {
                 }
 
                 override fun onScanFailed(errorCode: Int) {
+                    if (mScanCallback !== this) return
+                    mScanCallback = null
+                    cleanupHandler.removeCallbacks(cleanupRunnable)
+                    signal = null
                     Log.e(TAG, "BLE scan failed with error code: $errorCode")
                 }
             }
@@ -220,17 +222,16 @@ class BLEManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun stopScanning() {
+        val previous = mScanCallback
+        mScanCallback = null
         signal = null
-        try {
-            if (mBluetoothLeScanner != null && mScanCallback != null) {
-                Log.d(TAG, "Stopping BLE scanner")
-                mBluetoothLeScanner?.stopScan(mScanCallback)
-                mScanCallback = null
+        cleanupHandler.removeCallbacks(cleanupRunnable)
+        if (previous != null) {
+            try {
+                mBluetoothLeScanner?.stopScan(previous)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error stopping BLE scanner", e)
             }
-
-            cleanupHandler.removeCallbacks(cleanupRunnable)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Error stopping BLE scanner", t)
         }
     }
 
@@ -304,8 +305,10 @@ class BLEManager(private val context: Context) {
 
             identity.first?.let { owner ->
                 val observed = result.timestampNanos / 1_000_000L
-                if (result.rssi in -127..0 && observed >= (signal?.observedAt ?: 0L)) {
-                    signal = Signal(owner, result.rssi, observed)
+                val candidate = Signal(owner, result.rssi, observed)
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (candidate.reading(owner, now) != null && observed >= (signal?.observedAt ?: 0L)) {
+                    signal = candidate
                 }
             }
             val previousStatus = deviceStatusMap[address]

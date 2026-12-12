@@ -59,11 +59,30 @@ class ListeningRegressionTest {
             manager.receivePacket(packet)
             assertEquals(eq, manager.customEq)
             assertEquals(eq, manager.parseCustomEqPacket(packet.copyOf(8)))
+            val malformed = packet.copyOf().apply { this[6] = 9; this[lastIndex] = 42 }
+            assertEquals(eq, manager.parseCustomEqPacket(malformed))
             packet[packet.lastIndex] = (-1).toByte()
             assertEquals(eq, manager.parseCustomEqPacket(packet))
         }
         manager.disconnected()
         assertFalse(manager.customEq.isEnabled())
+    }
+
+    @Test fun failedWritesLeaveDeviceSettingsUnchanged() {
+        val model = AirPodsViewModel()
+        val initial = model.uiState.value
+        assertFalse(model.setName("Disconnected"))
+        model.setAutomaticEarDetectionEnabled(!initial.automaticEarDetectionEnabled)
+        model.setAutomaticConnectionEnabled(!initial.automaticConnectionEnabled)
+        model.setDynamicEndOfCharge(!initial.dynamicEndOfCharge)
+        model.setOffListeningMode(!initial.offListeningMode)
+        assertFalse(model.updateEqualizer(CustomEq(2, 0, 50, 100)))
+        assertEquals(initial, model.uiState.value)
+        model.activateDemoMode()
+        assertTrue(model.setName("Demo pair"))
+        model.setAutomaticEarDetectionEnabled(false)
+        assertEquals("Demo pair", model.uiState.value.deviceName)
+        assertFalse(model.uiState.value.automaticEarDetectionEnabled)
     }
 
     @Test fun verifiedSignalRejectsWrongDeviceDelayedAndFutureReadings() {

@@ -334,7 +334,10 @@ class AirPodsViewModel(
         service.aacpManager.customEqCallback = null
         appContext.unregisterReceiver(broadcastReceiver)
         isReady = false
-        if (!isDemoMode) _uiState.update { it.copy(isLocallyConnected = false, battery = emptyList(), caseBattery = CaseBatterySnapshot()) }
+        if (!isDemoMode) _uiState.update {
+            it.copy(isLocallyConnected = false, battery = emptyList(), caseBattery = CaseBatterySnapshot(),
+                controlStates = emptyMap(), customEq = CustomEq(1, 50, 50, 50))
+        }
     }
 
     private fun loadName() {
@@ -380,7 +383,7 @@ class AirPodsViewModel(
 
                     AirPodsNotifications.BATTERY_DATA -> {
                         _uiState.update {
-                            it.copy(battery = service.getBattery())
+                            if (it.isLocallyConnected) it.copy(battery = service.getBattery()) else it
                         }
                     }
 
@@ -424,17 +427,21 @@ class AirPodsViewModel(
     }
 
     internal fun writeControl(identifier: ControlCommandIdentifiers, value: ByteArray): Boolean {
-        if (!isDemoMode && (!isReady || !controlRepo.setValue(identifier, value))) return writeFailed()
+        if (!isDemoMode) {
+            if (!isReady || !controlRepo.setValue(identifier, value)) return writeFailed()
+            // Observed commands are updated synchronously by the manager. A later device
+            // response must win over a provisional local value.
+            if (identifier in listeners) return true
+        }
         _uiState.update { it.copy(controlStates = it.controlStates + (identifier to value)) }
         return true
     }
 
-    fun setControlCommandBoolean(
-        identifier: ControlCommandIdentifiers, enabled: Boolean
-    ) {
-        setControlCommandValue(
-            identifier, if (enabled) byteArrayOf(0x01) else byteArrayOf(0x02)
-        )
+    private fun writeSwitch(identifier: ControlCommandIdentifiers, enabled: Boolean) =
+        writeControl(identifier, if (enabled) byteArrayOf(0x01) else byteArrayOf(0x02))
+
+    fun setControlCommandBoolean(identifier: ControlCommandIdentifiers, enabled: Boolean) {
+        writeSwitch(identifier, enabled)
     }
 
     fun setControlCommandInt(
@@ -564,8 +571,8 @@ class AirPodsViewModel(
     }
 
     fun setOffListeningMode(enabled: Boolean) {
+        if (!writeSwitch(ControlCommandIdentifiers.ALLOW_OFF_OPTION, enabled)) return
         if (!isDemoMode && ::sharedPreferences.isInitialized) sharedPreferences.edit { putBoolean("off_listening_mode", enabled) }
-        setControlCommandBoolean(ControlCommandIdentifiers.ALLOW_OFF_OPTION, enabled)
         _uiState.update {
             it.copy(offListeningMode = enabled)
         }
@@ -579,7 +586,7 @@ class AirPodsViewModel(
     }
 
     fun setDynamicEndOfCharge(enabled: Boolean) {
-        if (!isDemoMode && isReady) service.aacpManager.sendControlCommand(ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE.value, enabled)
+        if (!writeSwitch(ControlCommandIdentifiers.DYNAMIC_END_OF_CHARGE, enabled)) return
         if (!isDemoMode && ::sharedPreferences.isInitialized) sharedPreferences.edit { putBoolean("dynamic_end_of_charge", enabled) }
         _uiState.update {
             it.copy(dynamicEndOfCharge = enabled)
@@ -595,17 +602,15 @@ class AirPodsViewModel(
     }
 
     private fun loadInstance() {
-        val instance = service.airpodsInstance ?: AirPodsInstance(
-            name = "AirPods",
-            model = AirPodsModels.getModelByModelNumber("A3049")!!,
-            actualModelNumber = "A3049",
-            serialNumber = null,
-            leftSerialNumber = null,
-            rightSerialNumber = null,
-            version1 = null,
-            version2 = null,
-            version3 = null,
-        )
+        val instance = service.airpodsInstance
+        if (instance == null) {
+            // An unidentified device must not inherit the previous pair's controls.
+            _uiState.update {
+                it.copy(instance = null, capabilities = emptySet(), actualModel = "", modelName = "",
+                    serialNumbers = emptyList(), version1 = "", version2 = "", version3 = "")
+            }
+            return
+        }
 
         _uiState.update {
             it.copy(
@@ -639,10 +644,10 @@ class AirPodsViewModel(
         }
     }
 
-    fun setName(name: String) {
-        if (!isDemoMode && isReady) service.setName(name)
-        if (!isDemoMode && ::sharedPreferences.isInitialized) sharedPreferences.edit { putString("name", name) }
+    fun setName(name: String): Boolean {
+        if (!isDemoMode && (!isReady || !service.setName(name))) return writeFailed()
         _uiState.update { it.copy(deviceName = name) }
+        return true
     }
 
     fun startHeadTracking() {
@@ -724,8 +729,8 @@ class AirPodsViewModel(
     }
 
     fun setAutomaticEarDetectionEnabled(enabled: Boolean) {
+        if (!writeSwitch(ControlCommandIdentifiers.EAR_DETECTION_CONFIG, enabled)) return
         if (!isDemoMode && ::sharedPreferences.isInitialized) sharedPreferences.edit { putBoolean("automatic_ear_detection", enabled) }
-        setControlCommandBoolean(ControlCommandIdentifiers.EAR_DETECTION_CONFIG, enabled)
         _uiState.update {
             it.copy(
                 automaticEarDetectionEnabled = enabled
@@ -734,8 +739,8 @@ class AirPodsViewModel(
     }
 
     fun setAutomaticConnectionEnabled(enabled: Boolean) {
+        if (!writeSwitch(ControlCommandIdentifiers.AUTOMATIC_CONNECTION_CONFIG, enabled)) return
         if (!isDemoMode && ::sharedPreferences.isInitialized) sharedPreferences.edit { putBoolean("automatic_connection_ctrl_cmd", enabled) }
-        setControlCommandBoolean(ControlCommandIdentifiers.AUTOMATIC_CONNECTION_CONFIG, enabled)
         _uiState.update {
             it.copy(
                 automaticConnectionEnabled = enabled

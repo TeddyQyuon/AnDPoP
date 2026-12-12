@@ -1005,6 +1005,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 // Store in SharedPreferences
                 sharedPreferences.edit {
                     putString("name", deviceInformation.name)
+                    putString("airpods_info_owner", device?.address)
                     putString("airpods_model_number", deviceInformation.modelNumber)
                     putString("airpods_manufacturer", deviceInformation.manufacturer)
                     putString("airpods_serial_number", deviceInformation.serialNumber)
@@ -1030,6 +1031,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 config.airpodsUpdaterIdentifier = deviceInformation.updaterIdentifier
 
                 val model = AirPodsModels.getModelByModelNumber(config.airpodsModelNumber)
+                if (model == null) airpodsInstance = null
                 if (model != null) {
                     airpodsInstance = AirPodsInstance(
                         name = config.airpodsName,
@@ -2586,8 +2588,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         BluetoothConnectionManager.aacpSocket = socket
                         BluetoothConnectionManager.attSocket = attSocket
 
-                        // Create AirPodsInstance from stored config if available
-                        if (airpodsInstance == null && config.airpodsModelNumber.isNotEmpty()) {
+                        // One settings file can outlive several pairs. Never reuse the last
+                        // pair's capabilities or serial numbers while waiting for this pair.
+                        val samePair = sharedPreferences.getString("airpods_info_owner", null) == device.address
+                        if (!samePair) airpodsInstance = null
+                        if (samePair && airpodsInstance == null && config.airpodsModelNumber.isNotEmpty()) {
                             val model =
                                 AirPodsModels.getModelByModelNumber(config.airpodsModelNumber)
                             if (model != null) {
@@ -3004,17 +3009,22 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         }, BluetoothProfile.HEADSET)
     }
 
-    fun setName(name: String) {
-        aacpManager.sendRename(name)
+    fun setName(name: String): Boolean {
+        if (!aacpManager.sendRename(name)) return false
 
         if (config.deviceName != name) {
             config.deviceName = name
-            device?.alias = name
+            try {
+                device?.alias = name
+            } catch (_: SecurityException) {
+                // The system may restrict edits to its local alias even after the AACP write.
+                Log.w(TAG, "Cannot update the local Bluetooth alias")
+            }
             sharedPreferences.edit { putString("name", name) }
         }
 
         updateNotificationContent(true, name, batteryNotification.getBattery())
-        Log.d(TAG, "setName: $name")
+        return true
     }
 
     @SuppressLint("MissingPermission")

@@ -201,10 +201,10 @@ class AACPManager {
     var eqOnMedia: Boolean = false
         private set
 
-    var customEq: CustomEq = CustomEq(state = 1, low = 50, mid = 50, high = 50)
+    @Volatile var customEq: CustomEq = CustomEq(state = 1, low = 50, mid = 50, high = 50)
         private set
 
-    var customEqCallback: ((CustomEq) -> Unit)? = null
+    @Volatile var customEqCallback: ((CustomEq) -> Unit)? = null
 
     fun getControlCommandStatus(identifier: ControlCommandIdentifiers): ControlCommandStatus? {
         return controlCommandStatusList.find { it.identifier == identifier }
@@ -1119,8 +1119,9 @@ class AACPManager {
             val stream = socket.outputStream ?: return false
             stream.write(packet)
             stream.flush()
+            if (BluetoothConnectionManager.aacpSocket !== socket || !socket.isConnected) return false
             // A local write is provisional. Subsequent device notifications remain authoritative.
-            if (command != null && identifier != null && BluetoothConnectionManager.aacpSocket === socket) {
+            if (command != null && identifier != null) {
                 setControlCommandStatusValue(identifier, command.value)
             }
             return true
@@ -1283,8 +1284,9 @@ class AACPManager {
 
         val length = (lengthHigh shl 8) or lengthLow
 
-        if (length != 5) {
-            Log.w(TAG, "parseCustomEqPacket: unexpected length ($length). parsing normally")
+        if (length < 5 || length > data.size - 2) {
+            Log.w(TAG, "Ignoring malformed EQ length ($length)")
+            return customEq
         }
 
         val state = data[3].toInt()
