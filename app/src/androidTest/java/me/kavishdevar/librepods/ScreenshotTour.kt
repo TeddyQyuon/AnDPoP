@@ -237,7 +237,9 @@ class ScreenshotTour {
             .performScrollTo().performClick()
         val close = hasContentDescription(context.getString(R.string.andpop_close_battery))
         compose.onNode(close).assertIsDisplayed()
-        val sheet = compose.onNode(isRoot() and hasAnyDescendant(close)).captureToImage().asAndroidBitmap()
+        // The modal has a separate window. Capturing the activity alone shows only its blurred backdrop.
+        compose.waitForIdle()
+        val sheet = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
         File(outputDir, "gallery-battery-sheet.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
         compose.onNodeWithText(context.getString(R.string.tool_battery_history)).performScrollTo().performClick()
         compose.onNode(close).assertDoesNotExist()
