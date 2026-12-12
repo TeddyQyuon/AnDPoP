@@ -58,7 +58,14 @@ import me.kavishdevar.librepods.presentation.components.AndpopSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -125,6 +132,8 @@ fun AppSettingsScreen(
     navigateToDeveloperOptions: () -> Unit = {},
     navigateToRoutines: (() -> Unit)? = null,
     navigateToDevices: (() -> Unit)? = null,
+    search: MutableState<String> = rememberSaveable { mutableStateOf("") },
+    scroll: ScrollState = rememberScrollState(),
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -136,15 +145,19 @@ fun AppSettingsScreen(
     }
     var devTapCount by remember { mutableIntStateOf(0) }
 
-    var query by rememberSaveable { mutableStateOf("") }
+    val query = search.value
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    fun filter(value: String) {
+        search.value = value
+        scope.launch { scroll.scrollTo(0) }
+    }
     var hasResults = false
     fun matches(vararg ids: Int): Boolean {
         val hit = query.isBlank() || ids.any { resources.getString(it).contains(query.trim(), ignoreCase = true) }
         if (hit) hasResults = true
         return hit
     }
-    val scroll = rememberScrollState()
-    LaunchedEffect(query) { if (query.isNotEmpty()) scroll.scrollTo(0) }
     Box(Modifier.fillMaxSize()) {
         me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
         Column(
@@ -156,13 +169,15 @@ fun AppSettingsScreen(
         AndpopPageHeader(stringResource(R.string.settings))
 
         androidx.compose.material3.OutlinedTextField(
-            value = query, onValueChange = { query = it }, singleLine = true,
+            value = query, onValueChange = ::filter, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             placeholder = { Text(stringResource(R.string.scene_search)) },
             leadingIcon = { Icon(AndpopIcons.Search, null) },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             shape = RoundedCornerShape(16.dp),
             trailingIcon = {
-                if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { filter("") }) {
                     Icon(AndpopIcons.Close, stringResource(R.string.scene_clear_search))
                 }
             },
@@ -176,7 +191,7 @@ fun AppSettingsScreen(
                 selectedIndex = current.ordinal, onSelect = { setAppearance(AndpopAppearance.entries[it]) },
             )
         }
-        if (matches(R.string.scene_title, R.string.scene_choose, R.string.scene_photo, R.string.scene_edit, R.string.scene_remove) ||
+        if (matches(R.string.scene_title, R.string.scene_choose, R.string.scene_photo, R.string.scene_edit, R.string.scene_remove, R.string.scene_private) ||
             me.kavishdevar.librepods.presentation.theme.Scene.entries.any { matches(it.label) }) {
             AndpopSectionHeader(stringResource(R.string.scene_title))
             WallpaperPicker()
@@ -190,8 +205,8 @@ fun AppSettingsScreen(
             ColorPicker()
         }
 
-        val showDevices = navigateToDevices != null && matches(R.string.devices_title, R.string.andpop_bluetooth_settings)
-        val showRoutines = navigateToRoutines != null && matches(R.string.tool_routines, R.string.tool_profiles)
+        val showDevices = navigateToDevices != null && matches(R.string.devices_group, R.string.devices_title, R.string.andpop_bluetooth_settings)
+        val showRoutines = navigateToRoutines != null && matches(R.string.devices_group, R.string.tool_routines, R.string.tool_profiles)
         if (showDevices || showRoutines) {
             AndpopSectionHeader(stringResource(R.string.devices_group))
             AndpopGroup {

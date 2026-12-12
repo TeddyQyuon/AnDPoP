@@ -272,18 +272,25 @@ internal fun BatterySection(
 }
 
 @Composable
-private fun BatteryCell(item: DashboardBattery, selected: Boolean, modifier: Modifier, select: () -> Unit) {
+internal fun Modifier.batteryGlass(selected: Boolean = false): Modifier {
     val palette = LocalAndpopPalette.current
     val landscape = LocalLandscape.current
     val floor = if (landscape?.scene == Scene.Photo || !palette.dark) .68f else .30f
     val alpha = floor + (1f - floor) * (landscape?.opacity ?: .35f)
     val shape = RoundedCornerShape(19.dp)
-    val large = LocalDensity.current.fontScale >= 1.3f
-    val ink = if (selected) palette.onPc else palette.on
-    val panel = modifier.heightIn(min = if (large) 76.dp else 88.dp).clip(shape)
+    return clip(shape)
         .background(if (selected) palette.pc else palette.s1.copy(alpha = alpha))
         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = if (palette.dark) .08f else .24f), Color.Transparent)))
         .border(if (selected) 2.dp else 1.dp, if (selected) palette.pri else palette.on.copy(alpha = .15f), shape)
+}
+
+@Composable
+private fun BatteryCell(item: DashboardBattery, selected: Boolean, modifier: Modifier, select: () -> Unit) {
+    val palette = LocalAndpopPalette.current
+    val large = LocalDensity.current.fontScale >= 1.3f
+    val ink = if (selected) palette.onPc else palette.on
+    val panel = modifier.heightIn(min = if (large) 76.dp else 88.dp)
+        .batteryGlass(selected)
         .selectable(selected, role = Role.Button, onClick = select)
         .padding(horizontal = 8.dp, vertical = 10.dp)
     @Composable fun label() {

@@ -116,7 +116,7 @@ class WallpaperRegressionTest {
             }
             tap(R.string.scene_choose)
             compose.waitUntil(10_000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
-            tap(R.string.scene_use)
+            compose.onNodeWithText(context.getString(R.string.scene_use)).assertIsDisplayed().performClick()
             compose.waitUntil(10_000) { art.scene == Scene.Photo }
             compose.onNodeWithContentDescription(context.getString(R.string.scene_remove)).performScrollTo().performClick()
             compose.onNode(hasText(context.getString(R.string.scene_remove)) and hasClickAction()).performClick()
@@ -132,6 +132,14 @@ class WallpaperRegressionTest {
             runBlocking { art.remove() }
             input.delete()
         }
+    }
+
+    @Test fun pinchKeepsTheAnchorAndClampsAtTheEdges() {
+        val photo = bitmap()
+        val zoomed = Framing().transform(photo, 120f, 80f, 90f, 20f, 0f, 0f, 2f)
+        assertEquals(Framing(2f, -.5f, .5f), zoomed)
+        assertEquals(Framing(), zoomed.transform(photo, 120f, 80f, 90f, 20f, 0f, 0f, .5f))
+        assertEquals(Framing(3f, 1f, -1f), zoomed.transform(photo, 120f, 80f, 60f, 40f, 800f, -600f, 4f))
     }
 
     @Test fun cropRestoresAfterRecreationAndCancelDoesNotOverwriteSavedPhoto() {
@@ -153,7 +161,14 @@ class WallpaperRegressionTest {
             val range = compose.onNodeWithContentDescription(zoom).fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo]
             assertEquals(2.5f, range.current, .001f)
-            compose.onNodeWithText(context.getString(android.R.string.cancel)).performScrollTo().performClick()
+            compose.onNodeWithText(context.getString(R.string.scene_position)).performScrollTo().performClick()
+            compose.onNodeWithContentDescription(context.getString(R.string.scene_pan_y))
+                .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(-.6f) }
+            compose.onNodeWithText(context.getString(R.string.scene_use)).assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.reset)).assertIsDisplayed().performClick()
+            val reset = compose.onNodeWithContentDescription(zoom).fetchSemanticsNode()
+            assertEquals(1f, reset.config[SemanticsProperties.ProgressBarRangeInfo].current, .001f)
+            compose.onNodeWithContentDescription(context.getString(android.R.string.cancel)).performScrollTo().performClick()
             compose.runOnIdle { assertEquals(frame, art.crop) }
             compose.onNodeWithText(context.getString(R.string.scene_pines)).performScrollTo().performClick().assertIsSelected()
             compose.runOnIdle { assertEquals(Scene.Pines, art.scene) }

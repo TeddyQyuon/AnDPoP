@@ -30,6 +30,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.CancellationException
@@ -52,18 +53,30 @@ internal fun WallpaperPicker() {
 @Composable
 internal fun WallpaperOpacity() {
     val art = LocalLandscape.current ?: return
+    // Preview the same glass finish as the dashboard directly over the chosen photo.
     AndpopCard {
-        AndpopSliderRow(
-            title = stringResource(R.string.scene_opacity_label),
-            valueText = stringResource(R.string.andpop_percent_value, (art.opacity * 100).roundToInt()),
-            value = art.opacity,
-            onValueChange = { art.opacity = it },
-            valueRange = .10f.. .95f,
-            steps = 16,
-            onValueChangeFinished = art::saveOpacity,
-            startLabel = stringResource(R.string.scene_clear),
-            endLabel = stringResource(R.string.scene_frosted),
-        )
+        Box(Modifier.fillMaxWidth()) {
+            val bitmap = art.photo
+            if (art.scene == Scene.Photo && bitmap != null) {
+                FramedPhoto(bitmap, art.crop, Modifier.matchParentSize())
+            } else {
+                val scene = art.scene.takeUnless { it == Scene.Photo } ?: Scene.Fjord
+                Image(painterResource(scene.photo), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.matchParentSize().background(LocalAndpopPalette.current.bg.copy(alpha = .35f)))
+            AndpopSliderRow(
+                modifier = Modifier.padding(12.dp).batteryGlass(),
+                title = stringResource(R.string.scene_opacity_label),
+                valueText = stringResource(R.string.andpop_percent_value, (art.opacity * 100).roundToInt()),
+                value = art.opacity,
+                onValueChange = { art.opacity = it },
+                valueRange = .10f.. .95f,
+                steps = 16,
+                onValueChangeFinished = art::saveOpacity,
+                startLabel = stringResource(R.string.scene_clear),
+                endLabel = stringResource(R.string.scene_frosted),
+            )
+        }
     }
 }
 
@@ -188,43 +201,63 @@ private fun ProfilePicker(art: Landscape) {
         val ratio = LocalWallpaperRatio.current
             ?: (config.screenWidthDp.toFloat() / config.screenHeightDp.coerceAtLeast(1))
         val zoomLabel = stringResource(R.string.scene_zoom)
+        var positionControls by rememberSaveable(bitmap) { mutableStateOf(false) }
         Dialog(onDismissRequest = { if (!busy) close() }) {
             Surface(shape = RoundedCornerShape(26.dp), color = p.s1) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(19.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.scene_edit), style = AndpopType.title)
-                    Text(stringResource(R.string.scene_drag), Modifier.padding(vertical = 10.dp), style = AndpopType.bodySmall)
-                    FramedPhoto(bitmap, framing, Modifier.widthIn(max = 340.dp).heightIn(max = 328.dp).aspectRatio(ratio.coerceIn(.3f, 3f)).clip(RoundedCornerShape(19.dp))
-                        .pointerInput(bitmap) {
-                            detectTransformGestures { _, pan, scale, _ ->
-                                val zoom = (framing.zoom * scale).coerceIn(1f,3f)
-                                val (dx,dy) = overscan(bitmap, size.width.toFloat(), size.height.toFloat(), zoom)
-                                framing = Framing(zoom,
-                                    if (dx > .5f) (framing.x + pan.x / dx).coerceIn(-1f,1f) else 0f,
-                                    if (dy > .5f) (framing.y + pan.y / dy).coerceIn(-1f,1f) else 0f)
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    // The preview and fine controls can scroll independently of the action bar.
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.scene_edit), Modifier.weight(1f), style = AndpopType.title)
+                            IconButton(onClick = { close() }, enabled = !busy) {
+                                Icon(AndpopIcons.Close, stringResource(android.R.string.cancel))
                             }
-                        })
-                    val percent = stringResource(R.string.andpop_percent_value, (framing.zoom * 100).roundToInt())
-                    Text("$zoomLabel · $percent", Modifier.padding(top = 8.dp), style = AndpopType.caption)
-                    AndpopSlider(modifier = Modifier.semantics {
-                        contentDescription = zoomLabel
-                        stateDescription = percent
-                    }, value = framing.zoom, enabled = !busy,
-                        onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
-                    val axes = listOf(R.string.scene_pan_x to framing.x, R.string.scene_pan_y to framing.y)
-                    axes.forEachIndexed { i, (label, position) ->
-                        val title = stringResource(label)
-                        Text(title, style = AndpopType.caption)
-                        AndpopSlider(position, { framing = if (i == 0) framing.copy(x = it) else framing.copy(y = it) },
-                            Modifier.semantics { contentDescription = title }, valueRange = -1f..1f)
+                        }
+                        Text(stringResource(R.string.scene_drag), Modifier.padding(bottom = 12.dp), style = AndpopType.bodySmall)
+                        FramedPhoto(bitmap, framing, Modifier.widthIn(max = 340.dp)
+                            .heightIn(max = (config.screenHeightDp * .37f).dp.coerceIn(128.dp, 340.dp))
+                            .aspectRatio(ratio.coerceIn(.3f, 3f)).clip(RoundedCornerShape(19.dp))
+                            .pointerInput(bitmap, busy) {
+                                if (!busy) detectTransformGestures { center, pan, scale, _ ->
+                                    framing = framing.transform(bitmap, size.width.toFloat(), size.height.toFloat(),
+                                        center.x, center.y, pan.x, pan.y, scale)
+                                }
+                            })
+                        val percent = stringResource(R.string.andpop_percent_value, (framing.zoom * 100).roundToInt())
+                        Text("$zoomLabel · $percent", Modifier.padding(top = 10.dp), style = AndpopType.caption)
+                        AndpopSlider(modifier = Modifier.semantics {
+                            contentDescription = zoomLabel
+                            stateDescription = percent
+                        }, value = framing.zoom, enabled = !busy,
+                            onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
+                        TextButton(enabled = !busy, onClick = { positionControls = !positionControls },
+                            modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(AndpopIcons.Tune, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(if (positionControls) R.string.scene_hide_position else R.string.scene_position))
+                        }
+                        if (positionControls) {
+                            val axes = listOf(R.string.scene_pan_x to framing.x, R.string.scene_pan_y to framing.y)
+                            axes.forEachIndexed { i, (label, position) ->
+                                val title = stringResource(label)
+                                Text(title, style = AndpopType.caption)
+                                AndpopSlider(position, { framing = if (i == 0) framing.copy(x = it) else framing.copy(y = it) },
+                                    Modifier.semantics { contentDescription = title }, enabled = !busy, valueRange = -1f..1f)
+                            }
+                        }
                     }
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TextButton(enabled = !busy, onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
-                        Button(enabled = !busy, onClick = { process { art.save(bitmap, framing); close() } }) {
+                    HorizontalDivider(color = p.line2)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
+                        Button(enabled = !busy, modifier = Modifier.weight(1.6f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(8.dp),
+                            onClick = { process { art.save(bitmap, framing); close() } }) {
                             Text(stringResource(R.string.scene_use))
                         }
                     }
-                    TextButton(enabled = !busy, onClick = { close() }) { Text(stringResource(android.R.string.cancel)) }
                 }
             }
         }

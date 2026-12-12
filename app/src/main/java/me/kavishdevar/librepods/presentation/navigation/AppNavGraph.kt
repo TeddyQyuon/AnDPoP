@@ -9,7 +9,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import me.kavishdevar.librepods.presentation.theme.LocalLandscape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -106,6 +110,12 @@ internal fun AppNavGraph(
             while (backStack.size > 1 && backStack.last().needsConnection()) pop()
         }
     }
+    // Replacing a dock tab removes its NavEntry. Keep only lightweight view state
+    // above the entries, never an editor, bitmap or device command.
+    val owner = LocalLandscape.current?.owner
+    val search = rememberSaveable(owner) { mutableStateOf("") }
+    val settingsScroll = key(owner) { rememberScrollState() }
+    val soundScroll = key(owner, connected, deviceState.actualModel) { rememberScrollState() }
     HomeTransitions(backStack, connected) {
         NavDisplay(
             sharedTransitionScope = this,
@@ -216,6 +226,8 @@ internal fun AppNavGraph(
                             val vm: AppSettingsViewModel = viewModel()
                             AppSettingsScreen(
                                 viewModel = vm,
+                                search = search,
+                                scroll = settingsScroll,
                                 navigateToDevices = { navigate(Screen.Devices) },
                                 navigateToRoutines = if (canSchedule) ({ navigate(Screen.Routines) }) else null,
                                 navigateToTroubleshooting = { navigate(Screen.Troubleshooting) },
@@ -233,7 +245,7 @@ internal fun AppNavGraph(
                     }
 
                     Screen.Sound -> NavEntry(screen) {
-                        if (connected) SoundScreen(airPodsViewModel, deviceState, navigate)
+                        if (connected) SoundScreen(airPodsViewModel, deviceState, navigate, soundScroll)
                     }
 
                     Screen.Find, Screen.History, Screen.Routines -> NavEntry(screen) {

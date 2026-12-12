@@ -166,6 +166,26 @@ internal fun overscan(bitmap: Bitmap, width: Float, height: Float, zoom: Float):
     return max(0f, (bitmap.width * scale - width) / 2) to max(0f, (bitmap.height * scale - height) / 2)
 }
 
+// Keep the point under the fingers stationary as magnification changes.
+// Each offset is normalized to the available overflow for that axis.
+internal fun Framing.transform(
+    bitmap: Bitmap, width: Float, height: Float,
+    focusX: Float, focusY: Float, panX: Float, panY: Float, scale: Float,
+): Framing {
+    val next = (zoom * scale).coerceIn(1f, 3f)
+    val factor = next / zoom
+    val (oldX, oldY) = overscan(bitmap, width, height, zoom)
+    val (newX, newY) = overscan(bitmap, width, height, next)
+    fun axis(value: Float, before: Float, after: Float, focus: Float, pan: Float): Float {
+        if (after <= .5f) return 0f
+        val offset = value * before * factor + focus * (1f - factor) + pan
+        return (offset / after).coerceIn(-1f, 1f)
+    }
+    return Framing(next,
+        axis(x, oldX, newX, focusX - width / 2, panX),
+        axis(y, oldY, newY, focusY - height / 2, panY))
+}
+
 @Composable
 internal fun FramedPhoto(bitmap: Bitmap, framing: Framing, modifier: Modifier) {
     Box(modifier.clipToBounds()) {

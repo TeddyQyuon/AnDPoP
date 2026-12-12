@@ -146,6 +146,19 @@ class ListeningRegressionTest {
         assertNull(dashboardBattery(demoState.copy(isDemoMode = false), true, false, null, false).last().level)
     }
 
+    @Test fun delayedPacketsCannotRollBackTheOtherBatterySource() {
+        val direct = me.kavishdevar.librepods.data.CaseBatterySnapshot().startSession("one")
+            .receiveDirect(demoState.battery, 2000L)
+        assertEquals(direct, direct.receiveNearby("one", 12, true, false, 1800L))
+        assertEquals(direct, direct.receiveDirect(emptyList(), 1900L))
+        val latest = direct.receiveNearby("one", 42, true, false, 3000L)
+        assertEquals(latest, latest.receiveDirect(demoState.battery, 2500L))
+        val reconnected = latest.startSession("one")
+        assertEquals(reconnected, reconnected.receiveNearby("one", 24, false, false, 2800L))
+        assertEquals(42, reconnected.lastKnown?.level)
+        assertEquals(24, reconnected.receiveNearby("one", 24, false, false, 3500L).lastKnown?.level)
+    }
+
     @Test fun verifiedSignalRejectsWrongDeviceDelayedAndFutureReadings() {
         val signal = BLEManager.Signal("one", -64, 100L)
         assertEquals(-64, signal.reading("one", 12_099L))
@@ -201,6 +214,33 @@ class ListeningRegressionTest {
         compose.onNode(hasSetTextAction()).performTextReplacement(title)
         compose.onNode(hasText(title) and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(Screen.Devices, stack.last()) }
+    }
+
+    @Test fun dockRestoresSearchAndScrollWithoutDuplicatingDestinations() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                me.kavishdevar.librepods.presentation.navigation.NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun tab(label: Int) = compose.onNode(hasText(context.getString(label)) and isSelectable()).performClick()
+        tab(R.string.settings)
+        val query = context.getString(R.string.scene_title)
+        compose.onNode(hasSetTextAction()).performTextReplacement(query).performImeAction()
+        val lastScene = compose.onNodeWithText(context.getString(R.string.scene_crescent))
+        lastScene.performScrollTo().assertIsDisplayed()
+        tab(R.string.andpop_sound)
+        compose.onNodeWithText(context.getString(R.string.tool_voices)).performScrollTo()
+        tab(R.string.settings)
+        lastScene.assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performScrollTo().assertTextContains(query)
+        compose.onNodeWithContentDescription(context.getString(R.string.scene_clear_search)).performClick()
+        compose.onNodeWithText(context.getString(R.string.andpop_appearance)).assertIsDisplayed()
+        tab(R.string.andpop_sound)
+        compose.onNodeWithText(context.getString(R.string.tool_voices)).assertIsDisplayed()
+        tab(R.string.tool_device)
+        compose.runOnIdle { assertEquals(listOf(Screen.Dashboard), stack.toList()) }
     }
 
     @Test fun soundOpensEqualizerAndAccessibleSlidersUpdateResetAndDisable() {

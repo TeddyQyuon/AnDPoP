@@ -75,11 +75,16 @@ internal enum class ListeningProfile(
 }
 
 @Composable
-internal fun SoundScreen(model: AirPodsViewModel, state: AirPodsUiState, navigate: (Screen) -> Unit) {
+internal fun SoundScreen(
+    model: AirPodsViewModel,
+    state: AirPodsUiState,
+    navigate: (Screen) -> Unit,
+    scrollState: androidx.compose.foundation.ScrollState = androidx.compose.foundation.rememberScrollState(),
+) {
     val eq = state.customEq
     val profiles = ListeningProfile.entries.filter { it.supported(state) }
     val openEq = { navigate(Screen.Equalizer) }
-    AndpopDetailPage(stringResource(R.string.andpop_sound), subtitle = state.deviceName) {
+    AndpopDetailPage(stringResource(R.string.andpop_sound), subtitle = state.deviceName, scrollState = scrollState) {
         val p = LocalAndpopPalette.current
         fun step(value: Int) = if (eq.isEnabled()) eqStepFromValue(value) else 0
         val summary = stringResource(R.string.tool_eq_summary, step(eq.low), step(eq.mid), step(eq.high))

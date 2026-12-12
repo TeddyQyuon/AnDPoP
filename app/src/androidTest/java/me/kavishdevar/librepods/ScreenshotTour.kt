@@ -346,7 +346,7 @@ class ScreenshotTour {
             compose.onNodeWithContentDescription(context.getString(R.string.scene_edit)).performScrollTo().performClick()
             val editor = compose.onNode(isDialog()).captureToImage().asAndroidBitmap()
             File(outputDir, "gallery-crop.png").outputStream().use { editor.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            compose.onNodeWithText(context.getString(android.R.string.cancel)).performScrollTo().performClick()
+            compose.onNodeWithContentDescription(context.getString(android.R.string.cancel)).performScrollTo().performClick()
         } finally {
             runBlocking { art.remove() }
         }

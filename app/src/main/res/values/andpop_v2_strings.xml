@@ -408,6 +408,8 @@
     <string name="tool_none">No enabled routine at this time.</string>
     <string name="tool_delete">Delete routine</string>
     <string name="tool_delete_question">Delete “%1$s”?</string>
+    <string name="scene_position">Adjust position</string>
+    <string name="scene_hide_position">Hide position controls</string>
     <string name="scene_zoom">Zoom photo</string>
     <string name="scene_pan_x">Horizontal position</string>
     <string name="scene_pan_y">Vertical position</string>
