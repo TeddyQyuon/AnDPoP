@@ -31,6 +31,7 @@ import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.data.updates.updates
 import me.kavishdevar.librepods.presentation.screens.MyDevices
 import me.kavishdevar.librepods.presentation.screens.ListeningTools
+import me.kavishdevar.librepods.presentation.screens.ListeningStore
 import me.kavishdevar.librepods.presentation.screens.SoundScreen
 import me.kavishdevar.librepods.presentation.screens.rememberListeningStore
 import me.kavishdevar.librepods.presentation.screens.AccessibilitySettingsScreen
@@ -61,6 +62,15 @@ import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.AppSettingsViewModel
 
+private fun Screen.needsConnection() = when (this) {
+    Screen.Sound, Screen.Equalizer, Screen.AdaptiveStrength, Screen.Rename,
+    Screen.AirPodsSettings, Screen.MicrophoneSettings, Screen.Accessibility, Screen.VersionInfo,
+    Screen.TransparencyCustomization, Screen.HearingAid, Screen.HearingAidAdjustments,
+    Screen.HearingProtection, Screen.HeadTracking, Screen.UpdateHearingTest,
+    is Screen.LongPress, is Screen.CallControl -> true
+    else -> false
+}
+
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 internal fun AppNavGraph(
@@ -71,6 +81,7 @@ internal fun AppNavGraph(
     backStack: SnapshotStateList<Screen>,
     airPodsViewModel: AirPodsViewModel,
     accountViewModel: AccountViewModel? = null,
+    listeningStore: ListeningStore? = null,
     onAccount: () -> Unit = {},
 ) {
     val navigate: (Screen) -> Unit = { screen ->
@@ -88,9 +99,12 @@ internal fun AppNavGraph(
 
     val connected = ready && deviceState.isLocallyConnected
     val canSchedule = connected && Capability.LISTENING_MODE in deviceState.capabilities
-    val store = rememberListeningStore(airPodsViewModel, deviceState, connected)
+    val store = listeningStore ?: rememberListeningStore(airPodsViewModel, deviceState, connected)
     LaunchedEffect(connected, backStack.last()) {
-        if (!connected && backStack.last() in listOf(Screen.Sound, Screen.Equalizer, Screen.AdaptiveStrength, Screen.Rename)) pop()
+        if (!connected) {
+            // Keep settings, history and Find available. Never leave a live control in the stack.
+            while (backStack.size > 1 && backStack.last().needsConnection()) pop()
+        }
     }
     HomeTransitions(backStack, connected) {
         NavDisplay(
@@ -128,6 +142,7 @@ internal fun AppNavGraph(
                             AndpopDashboard(
                                 viewModel = airPodsViewModel,
                                 accountInitials = initials,
+                                listeningStore = store,
                                 onAccount = {
                                     if (accountViewModel != null) {
                                         accountViewModel.page(AccountPage.Profile)

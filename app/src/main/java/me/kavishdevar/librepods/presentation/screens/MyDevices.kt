@@ -8,8 +8,18 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.ParcelUuid
 import android.provider.Settings
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
+import me.kavishdevar.librepods.presentation.theme.AndpopType
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -72,23 +82,36 @@ internal fun MyDevices(
         choices.forEach { pair ->
             val current = pair.actualModel == state.actualModel
             val profile = ListeningProfile.entries.firstOrNull { it.matches(pair) }
-            AndpopGroup(Modifier.padding(top = 12.dp)) {
-                row { shape ->
-                    val summary = listOfNotNull(
-                        pair.instance?.model?.name,
-                        if (profile != null) stringResource(profile.title) else stringResource(R.string.custom),
-                        if (current) stringResource(R.string.andpop_connected) else null,
-                    ).joinToString(" · ")
-                    AndpopRow(shape, pair.deviceName, modifier = Modifier.semantics { selected = current },
-                        supporting = summary, icon = if (pair.isHeadphones()) AndpopIcons.Headphones else AndpopIcons.Buds,
-                        iconChip = true, showChevron = !current,
-                        onClick = {
-                            if (pair.isDemoMode) model.chooseDemoDevice(pair.actualModel)
-                            dashboard()
-                        }) {
-                        if (current) Icon(AndpopIcons.Check, null, Modifier.size(22.dp), tint = p.pri)
+            val shape = RoundedCornerShape(23.dp)
+            val wideText = LocalDensity.current.fontScale >= 1.4f
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth().heightIn(min = 112.dp)
+                .clip(shape).background(if (current) p.pc else p.s1.copy(alpha = .82f))
+                .border(1.dp, if (current) p.pri else p.line2, shape)
+                .semantics { selected = current }
+                .clickable(role = Role.Button) {
+                    if (pair.isDemoMode) model.chooseDemoDevice(pair.actualModel)
+                    dashboard()
+                }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val size = if (wideText) 48.dp else 74.dp
+                if (pair.isHeadphones()) {
+                    DevicePhoto(DeviceArtKind.Headphones, pair.instance?.model, Modifier.size(size))
+                } else {
+                    Row(Modifier.size(size), verticalAlignment = Alignment.CenterVertically) {
+                        DevicePhoto(DeviceArtKind.Left, pair.instance?.model, Modifier.weight(1f).height(size * .75f).rotate(-12f))
+                        DevicePhoto(DeviceArtKind.Right, pair.instance?.model, Modifier.weight(1f).height(size * .75f).rotate(12f))
                     }
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(pair.deviceName, style = AndpopType.titleSmall, color = if (current) p.onPc else p.on)
+                    Text(listOfNotNull(pair.instance?.model?.name, stringResource(profile?.title ?: R.string.custom))
+                        .joinToString(" · "), style = AndpopType.supporting, color = if (current) p.onPc else p.on2)
+                    Text(stringResource(if (current) R.string.andpop_connected else R.string.devices_select),
+                        style = AndpopType.label, color = if (current) p.onPc else p.pri)
+                }
+                Icon(if (current) AndpopIcons.Check else AndpopIcons.ChevronRight, null, Modifier.size(20.dp),
+                    tint = if (current) p.onPc else p.on2)
             }
         }
         if (!state.isDemoMode) {

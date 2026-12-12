@@ -141,6 +141,30 @@ class ListeningRegressionTest {
         assertNull(model.nearbySignal())
     }
 
+    @Test fun selectedBudCarriesIntoHistoryAndBothPeriodsClearTheSystemBars() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true) {
+                me.kavishdevar.librepods.presentation.navigation.NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun text(id: Int) = compose.onNodeWithText(context.getString(id))
+        text(R.string.andpop_right).performScrollTo().performClick().assertIsSelected()
+        text(R.string.tool_history).performScrollTo().performClick()
+        text(R.string.andpop_right).assertIsSelected()
+        text(R.string.tool_device).assertDoesNotExist()
+        text(R.string.tool_week).performClick().assertIsSelected()
+        text(R.string.andpop_case).performClick()
+        text(R.string.tool_no_history).assertIsDisplayed()
+        text(R.string.tool_today).performClick().assertIsSelected()
+        text(R.string.tool_demo_history).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+        text(R.string.tool_device).assertIsSelected()
+        text(R.string.tool_restore_buds).performScrollTo().performClick()
+        text(R.string.andpop_right).assertIsNotSelected()
+    }
+
     @Test fun galleryHasNineImagesAndZoomCoversBothOrientations() {
         val builtIn = Scene.entries.filter { it != Scene.Photo }
         assertEquals(9, builtIn.map { it.photo }.distinct().size)

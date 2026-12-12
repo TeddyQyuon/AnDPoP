@@ -23,6 +23,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import me.kavishdevar.librepods.data.AirPodsBase
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -102,7 +106,9 @@ private fun BatteryHistory(store: ListeningStore, state: AirPodsUiState) {
         listOf(DeviceArtKind.Headphones to R.string.andpop_headphones)
     } else listOf(DeviceArtKind.Left to R.string.andpop_left, DeviceArtKind.Right to R.string.andpop_right,
         DeviceArtKind.Case to R.string.andpop_case)
-    var selection by rememberSaveable(parts.size) { mutableIntStateOf(0) }
+    var selection by rememberSaveable(parts.size, store.inspected) {
+        mutableIntStateOf(parts.indexOfFirst { it.first == store.inspected }.coerceAtLeast(0))
+    }
     val selected = selection.coerceIn(parts.indices)
     var period by rememberSaveable { mutableIntStateOf(0) }
     AndpopDetailPage(stringResource(R.string.tool_battery_history), subtitle = state.deviceName) {
@@ -112,18 +118,27 @@ private fun BatteryHistory(store: ListeningStore, state: AirPodsUiState) {
         }
         AndpopSegmentedRow(listOf(stringResource(R.string.tool_today), stringResource(R.string.tool_week)),
             period, { period = it }, Modifier.padding(vertical = 16.dp))
+        // Roll Today over at local midnight even when no new battery packet arrives.
+        val now by produceState(System.currentTimeMillis()) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(60_000L - value % 60_000L)
+            }
+        }
         val zone = ZoneId.systemDefault()
-        val start = LocalDate.now().minusDays(if (period == 0) 0L else 6L).atStartOfDay(zone).toInstant().toEpochMilli()
-        val points = store.readings(parts[selected].first).filter { it.time >= start }
+        val day = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val start = day.minusDays(if (period == 0) 0L else 6L).atStartOfDay(zone).toInstant().toEpochMilli()
+        val part = parts[selected]
+        val points = store.readings(part.first).filter { it.time >= start }
         key(selected, period) {
-            if (points.isEmpty()) InfoBanner(stringResource(R.string.tool_no_history)) else ReadingChart(points)
+            if (points.isEmpty()) InfoBanner(stringResource(R.string.tool_no_history)) else ReadingChart(points, part, state.instance?.model)
         }
         AndpopFootnote(stringResource(if (state.isDemoMode) R.string.tool_demo_history else R.string.tool_history_help))
     }
 }
 
 @Composable
-private fun ReadingChart(points: List<Reading>) {
+private fun ReadingChart(points: List<Reading>, part: Pair<DeviceArtKind, Int>, model: AirPodsBase?) {
     val p = LocalAndpopPalette.current
     var index by remember(points.size) { mutableIntStateOf(points.lastIndex) }
     val date = DateTimeFormatter.ofPattern("EEE d MMM · HH:mm").withZone(ZoneId.systemDefault())
@@ -137,34 +152,55 @@ private fun ReadingChart(points: List<Reading>) {
     fun fraction(i: Int) = if (points.size == 1) .5f else (points[i].time - first).toFloat() / span
     AndpopCard {
         Column(Modifier.padding(16.dp)) {
-            Text(time(current), color = p.on2, style = AndpopType.bodySmall)
-            Text(value(current), color = p.on, style = AndpopType.pageTitle)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                DevicePhoto(part.first, model, Modifier.size(48.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(part.second) + " · " + time(current), color = p.on2, style = AndpopType.supporting)
+                    Text(value(current), color = p.on, style = AndpopType.pageTitle)
+                }
+            }
             Canvas(Modifier.fillMaxWidth().height(160.dp).padding(8.dp).pointerInput(points) {
                 detectTapGestures { tap -> index = points.indices.minBy { kotlin.math.abs(fraction(it) * size.width - tap.x) } }
             }) {
                 fun point(i: Int) = Offset(fraction(i) * size.width, size.height * (1f - points[i].level / 100f))
+                val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
                 for (line in 0..4) {
                     val y = size.height * line / 4
-                    drawLine(p.line2, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                    drawLine(p.line2, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dash)
                 }
                 for (i in points.indices) {
                     if (i > 0 && points[i].time - points[i - 1].time <= 30 * 60_000L) {
-                        drawLine(p.pri, point(i - 1), point(i), 2.dp.toPx())
+                        val a = point(i - 1)
+                        val b = point(i)
+                        drawPath(Path().apply {
+                            moveTo(a.x, size.height)
+                            lineTo(a.x, a.y)
+                            lineTo(b.x, b.y)
+                            lineTo(b.x, size.height)
+                            close()
+                        }, p.pri.copy(alpha = .10f))
+                        drawLine(p.pri, a, b, 2.dp.toPx())
                     }
                     drawCircle(p.pri, 2.dp.toPx(), point(i))
                 }
+                val x = point(index).x
+                drawLine(p.pri.copy(alpha = .6f), Offset(x, 0f), Offset(x, size.height), 1.dp.toPx())
                 drawCircle(p.on, 6.dp.toPx(), point(index))
                 drawCircle(p.pc, 4.dp.toPx(), point(index))
             }
             if (points.size > 1) {
                 val label = stringResource(R.string.tool_inspect)
-                Slider(index.toFloat(), { index = it.roundToInt() }, Modifier.semantics { contentDescription = label },
+                val reading = time(current) + ", " + value(current)
+                Slider(index.toFloat(), { index = it.roundToInt() }, Modifier.semantics {
+                    contentDescription = label
+                    stateDescription = reading
+                },
                     valueRange = 0f..points.lastIndex.toFloat(), steps = points.size - 2)
             }
         }
     }
     AndpopGroup(Modifier.padding(top = 10.dp)) {
-        row { shape -> AndpopRow(shape, stringResource(R.string.tool_lowest), supporting = time(min), value = value(min)) }
+        row { shape -> AndpopRow(shape, stringResource(R.string.tool_lowest), supporting = time(min), value = value(min), icon = AndpopIcons.Battery) }
     }
 }
 
@@ -230,7 +266,7 @@ private fun Routines(store: ListeningStore, model: AirPodsViewModel, state: AirP
 @Composable
 private fun RoutineForm(
     rules: List<Routine>, edit: Int?, profiles: List<ListeningProfile>, close: () -> Unit,
-    save: (List<Routine>) -> Unit, run: (ListeningProfile) -> Unit,
+    save: (List<Routine>) -> Unit, run: (ListeningProfile) -> Boolean,
 ) {
     val preview = edit == null
     val old = rules.getOrNull(edit ?: -1)
@@ -258,7 +294,7 @@ private fun RoutineForm(
                 AndpopSwitchRow(shape, stringResource(R.string.tool_enabled), enabled, { enabled = it })
             }
             row { shape ->
-                AndpopRow(shape, stringResource(R.string.tool_time), value = clock(minute), icon = AndpopIcons.Auto,
+                AndpopRow(shape, stringResource(R.string.tool_time), value = clock(minute), icon = AndpopIcons.Clock,
                     onClick = {
                         TimePickerDialog(context, { _, h, m -> minute = h * 60 + m },
                             minute / 60, minute % 60, DateFormat.is24HourFormat(context)).show()
@@ -285,7 +321,7 @@ private fun RoutineForm(
             AndpopFootnote(match?.let { it.name + " · " + stringResource(it.profile.title) }
                 ?: stringResource(R.string.tool_none))
             if (match != null && match.profile in profiles) {
-                AndpopPrimaryButton(stringResource(R.string.tool_run), { run(match.profile); close() })
+                AndpopPrimaryButton(stringResource(R.string.tool_run), { if (run(match.profile)) close() })
             }
         } else {
             AndpopSectionHeader(stringResource(R.string.tool_profiles))

@@ -36,9 +36,8 @@ import me.kavishdevar.librepods.presentation.MaterialIcons
 import me.kavishdevar.librepods.presentation.components.StyledIconButton
 import me.kavishdevar.librepods.presentation.components.StyledScaffold
 import me.kavishdevar.librepods.presentation.screens.AndpopDashboard
-import me.kavishdevar.librepods.presentation.theme.DesignSystem
+import me.kavishdevar.librepods.presentation.screens.rememberListeningStore
 import me.kavishdevar.librepods.presentation.theme.LocalAndpopPalette
-import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 
 @Composable
@@ -86,7 +85,9 @@ internal fun NavigationRoot(
 
     val currentScreen = backStack.last()
     val state by airPodsViewModel.uiState.collectAsState()
-    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
+    // Keep the same session and sampler when switching between single and two panes.
+    val store = rememberListeningStore(airPodsViewModel, state,
+        (airPodsViewModel.isReady || state.isDemoMode) && state.isLocallyConnected)
     val palette = LocalAndpopPalette.current
 
     val title = when (currentScreen) {
@@ -139,6 +140,7 @@ internal fun NavigationRoot(
                 AndpopDashboard(
                     viewModel = airPodsViewModel,
                     accountInitials = accountInitials,
+                    listeningStore = store,
                     onAccount = {
                         if (accountViewModel != null) {
                             accountViewModel.page(me.kavishdevar.librepods.account.AccountPage.Profile)
@@ -148,7 +150,11 @@ internal fun NavigationRoot(
                         }
                     },
                     onDeviceControl = { control ->
-                        backStack.add(control.destination())
+                        val target = control.destination()
+                        if (target != backStack.last()) {
+                            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                            backStack.add(target)
+                        }
                     },
                     onAppSettings = {
                         while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
@@ -173,6 +179,7 @@ internal fun NavigationRoot(
                                 showOnboarding = showOnboarding,
                                 onboardingComplete = onboardingComplete,
                                 backStack = backStack,
+                                listeningStore = store,
                                 airPodsViewModel = airPodsViewModel,
                                 accountViewModel = accountViewModel,
                                 onAccount = onAccount,
@@ -198,6 +205,7 @@ internal fun NavigationRoot(
                         showOnboarding = showOnboarding,
                         onboardingComplete = onboardingComplete,
                         backStack = backStack,
+                        listeningStore = store,
                         airPodsViewModel = airPodsViewModel,
                         accountViewModel = accountViewModel,
                         onAccount = onAccount,

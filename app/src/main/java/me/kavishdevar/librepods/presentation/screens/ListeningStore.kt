@@ -61,6 +61,8 @@ internal class ListeningStore(private val prefs: SharedPreferences?, private val
         prefs?.edit()?.putString(key + "rules", array.toString())?.apply()
     }
 
+    var inspected by mutableStateOf<DeviceArtKind?>(null)
+
     private val history = mutableStateMapOf<DeviceArtKind, List<Reading>>()
     fun readings(part: DeviceArtKind): List<Reading> = history.getOrPut(part) {
         val now = System.currentTimeMillis()

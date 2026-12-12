@@ -166,6 +166,10 @@ class ScreenshotTour {
             }
         }
         save("gallery-device")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithText(context.getString(R.string.andpop_right)).performScrollTo().performClick()
+        save("gallery-device-right")
+        compose.onNodeWithText(context.getString(R.string.tool_restore_buds)).performScrollTo().performClick()
         for ((screen, name) in listOf(Screen.Sound to "sound", Screen.History to "history",
             Screen.Find to "find", Screen.Routines to "routines", Screen.Devices to "devices",
             Screen.AppSettings to "settings", Screen.Equalizer to "equalizer", Screen.AirPodsSettings to "controls")) {
@@ -174,6 +178,13 @@ class ScreenshotTour {
                 stack.add(screen)
             }
             save("gallery-" + name)
+            if (screen == Screen.Sound) {
+                val dock = compose.onNodeWithText(context.getString(R.string.tool_device))
+                val lastProfile = compose.onNodeWithText(context.getString(R.string.tool_voices))
+                lastProfile.performScrollTo().performClick().assertIsSelected()
+                check(lastProfile.fetchSemanticsNode().boundsInRoot.bottom <= dock.fetchSemanticsNode().boundsInRoot.top)
+                save("gallery-sound-profiles")
+            }
         }
     }
 

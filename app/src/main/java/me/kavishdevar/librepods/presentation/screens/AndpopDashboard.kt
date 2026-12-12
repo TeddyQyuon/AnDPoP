@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import me.kavishdevar.librepods.R
@@ -106,6 +107,7 @@ internal fun AndpopDashboard(
     onAccount: () -> Unit,
     onTroubleshooting: () -> Unit,
     accountInitials: String? = null,
+    listeningStore: ListeningStore? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -134,6 +136,7 @@ internal fun AndpopDashboard(
         state = state,
         connected = connected,
         caseReading = current ?: snapshot.lastKnown,
+        listeningStore = listeningStore,
         caseCurrent = current != null,
         refreshing = refreshing,
         loading = loading,
@@ -181,6 +184,7 @@ internal fun DashboardContent(
     accountInitials: String? = null,
     onTryDemo: (() -> Unit)? = null,
     onExitDemo: (() -> Unit)? = null,
+    listeningStore: ListeningStore? = null,
 ) {
     val palette = LocalAndpopPalette.current
     val model = state.instance?.model
@@ -203,7 +207,7 @@ internal fun DashboardContent(
     val scroll = rememberScrollState()
 
     Box(Modifier.fillMaxSize().blur(blur), contentAlignment = Alignment.TopCenter) {
-        LandscapeLayer(hero = connected && !state.isDemoMode,
+        LandscapeLayer(hero = connected && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.4f,
             scroll = (scroll.value / androidx.compose.ui.platform.LocalDensity.current.density).toInt())
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
@@ -253,6 +257,8 @@ internal fun DashboardContent(
                                 refreshing = refreshing,
                                 onRefresh = onRefresh,
                                 onQuickView = { showBattery = true },
+                                canRefresh = connected && !state.isDemoMode,
+                                store = listeningStore,
                             )
                         } else {
                             Spacer(Modifier.height(12.dp))
@@ -345,6 +351,11 @@ private fun DashboardTopBar(
                 color = palette.on, style = AndpopType.titleSmall)
             Icon(AndpopIcons.ChevronDown, null, Modifier.size(18.dp), tint = palette.on)
         }
+        IconButton(onClick = onSettings) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(palette.s2), contentAlignment = Alignment.Center) {
+                Icon(AndpopIcons.Tune, settingsLabel, Modifier.size(22.dp), tint = palette.on)
+            }
+        }
         IconButton(
             onClick = onAccount,
             modifier = Modifier.semantics { contentDescription = accountLabel },
@@ -357,11 +368,6 @@ private fun DashboardTopBar(
                 Box(Modifier.size(40.dp).clip(CircleShape).background(palette.s2), contentAlignment = Alignment.Center) {
                     Icon(AndpopIcons.Person, null, Modifier.size(22.dp), tint = palette.on)
                 }
-            }
-        }
-        IconButton(onClick = onSettings) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(palette.s2), contentAlignment = Alignment.Center) {
-                Icon(AndpopIcons.Tune, settingsLabel, Modifier.size(22.dp), tint = palette.on)
             }
         }
     }
@@ -387,7 +393,7 @@ private fun HeroCard(
                 horizontalArrangement = Arrangement.Center,
             ) {
                 Text(title, Modifier.weight(1f, fill = false).semantics { heading() },
-                    color = palette.on, style = AndpopType.title, textAlign = TextAlign.Center)
+                    color = palette.on, style = AndpopType.title.copy(fontSize = 24.sp, letterSpacing = (-.8).sp), textAlign = TextAlign.Center)
                 if (rename != null) Icon(AndpopIcons.ChevronRight, null, Modifier.size(22.dp), tint = palette.on2)
             }
             FlowRow(

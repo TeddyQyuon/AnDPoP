@@ -429,4 +429,5 @@
     <string name="scene_clear">Clear</string>
     <string name="scene_frosted">Frosted</string>
     <string name="scene_clear_search">Clear search</string>
+    <string name="devices_select">Switch to this pair</string>
 </resources>
