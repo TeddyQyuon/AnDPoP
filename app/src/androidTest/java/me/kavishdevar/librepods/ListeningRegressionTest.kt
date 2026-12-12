@@ -258,14 +258,33 @@ class ListeningRegressionTest {
         text(R.string.andpop_right).assertIsSelected()
         text(R.string.tool_device).assertDoesNotExist()
         text(R.string.tool_week).performClick().assertIsSelected()
-        text(R.string.andpop_case).performClick()
-        text(R.string.tool_no_history).assertIsDisplayed()
-        text(R.string.tool_today).performClick().assertIsSelected()
+        text(R.string.andpop_case).performClick().assertIsSelected()
+        // The demo pair includes a case packet. The chart and lowest value both show it.
+        compose.onAllNodesWithText(context.getString(R.string.andpop_percent_value, 76)).assertCountEquals(2)
+        text(R.string.tool_lowest).performScrollTo().assertIsDisplayed()
+        text(R.string.tool_today).performScrollTo().performClick().assertIsSelected()
         text(R.string.tool_demo_history).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
         text(R.string.tool_device).assertIsSelected()
         text(R.string.tool_restore_buds).performScrollTo().performClick()
         text(R.string.andpop_right).assertIsNotSelected()
+    }
+
+    @Test fun emptyCaseHistoryShowsNoReadingsInBothPeriods() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.History)
+        val empty = ListeningStore(null, "empty")
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true) {
+                AppNavGraph(backStack = stack, airPodsViewModel = model, listeningStore = empty)
+            }
+        }
+        fun text(id: Int) = compose.onNodeWithText(context.getString(id))
+        text(R.string.andpop_case).performClick().assertIsSelected()
+        text(R.string.tool_no_history).assertIsDisplayed()
+        text(R.string.tool_week).performClick().assertIsSelected()
+        text(R.string.tool_no_history).assertIsDisplayed()
+        text(R.string.tool_lowest).assertDoesNotExist()
     }
 
     @Test fun routineEditorBackRunToggleAndDelete() {
