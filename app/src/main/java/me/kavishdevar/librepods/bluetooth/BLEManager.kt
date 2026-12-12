@@ -88,13 +88,17 @@ class BLEManager(private val context: Context) {
     private val processedAddresses = mutableSetOf<String>()
 
     // Only retain a reading for a verified proximity broadcast. Never infer individual bud locations.
-    private data class Signal(val owner: String, val rssi: Int, val observedAt: Long)
+    internal data class Signal(val owner: String, val rssi: Int, val observedAt: Long) {
+        fun reading(requested: String, now: Long): Int? = rssi.takeIf {
+            requested.isNotBlank() && requested == owner && it in -127..0 && now - observedAt in 0L until 12_000L
+        }
+    }
     @Volatile private var signal: Signal? = null
 
-    internal fun signalFor(owner: String): Int? = signal?.takeIf {
-        owner.isNotBlank() && it.owner == owner &&
-            android.os.SystemClock.elapsedRealtime() - it.observedAt in 0L..12_000L
-    }?.rssi
+    internal fun signalFor(owner: String): Int? {
+        if (owner != sharedPreferences.getString(PROXIMITY_OWNER_KEY, null)) return null
+        return signal?.reading(owner, android.os.SystemClock.elapsedRealtime())
+    }
 
     private var verifiedIdentity: Pair<String?, String?>? = null
 
@@ -216,6 +220,7 @@ class BLEManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun stopScanning() {
+        signal = null
         try {
             if (mBluetoothLeScanner != null && mScanCallback != null) {
                 Log.d(TAG, "Stopping BLE scanner")
@@ -298,8 +303,9 @@ class BLEManager(private val context: Context) {
             }.copy(proximityOwner = identity.first)
 
             identity.first?.let { owner ->
-                if (result.rssi in -127..0) {
-                    signal = Signal(owner, result.rssi, result.timestampNanos / 1_000_000L)
+                val observed = result.timestampNanos / 1_000_000L
+                if (result.rssi in -127..0 && observed >= (signal?.observedAt ?: 0L)) {
+                    signal = Signal(owner, result.rssi, observed)
                 }
             }
             val previousStatus = deviceStatusMap[address]

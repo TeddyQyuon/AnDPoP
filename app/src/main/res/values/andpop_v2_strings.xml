@@ -412,4 +412,13 @@
     <string name="scene_pan_x">Horizontal position</string>
     <string name="scene_pan_y">Vertical position</string>
     <string name="scene_opacity_label">Glass opacity</string>
+    <string name="devices_title">My devices</string>
+    <string name="devices_group">Devices</string>
+    <string name="devices_current">Current device</string>
+    <string name="devices_rename">Rename</string>
+    <string name="devices_switch">Choose this pair in Bluetooth settings</string>
+    <string name="devices_system">Android manages pairing and switching. Return here after connecting your AirPods.</string>
+    <string name="devices_samples">Demo pairs keep separate settings until you exit demo mode.</string>
+    <string name="devices_permission">Allow Nearby devices to see paired AirPods.</string>
+    <string name="devices_empty">No compatible pair found. Check Bluetooth settings.</string>
 </resources>

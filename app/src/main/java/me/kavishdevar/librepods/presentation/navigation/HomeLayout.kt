@@ -26,6 +26,7 @@ import me.kavishdevar.librepods.presentation.theme.AndpopType
 import me.kavishdevar.librepods.presentation.theme.LocalAndpopPalette
 
 internal fun DashboardDeviceControl.destination(): Screen = when (this) {
+    DashboardDeviceControl.Devices -> Screen.Devices
     DashboardDeviceControl.Rename -> Screen.Rename
     DashboardDeviceControl.Microphone -> Screen.MicrophoneSettings
     DashboardDeviceControl.LeftStem -> Screen.LongPress("Left")

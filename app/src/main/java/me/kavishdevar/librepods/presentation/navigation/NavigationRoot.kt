@@ -91,6 +91,7 @@ internal fun NavigationRoot(
         Screen.Accessibility -> stringResource(R.string.accessibility)
         Screen.AdaptiveStrength -> stringResource(R.string.customize_adaptive_audio)
         Screen.AppSettings -> stringResource(R.string.settings)
+        Screen.Devices -> stringResource(R.string.devices_title)
         Screen.Sound -> stringResource(R.string.andpop_sound)
         Screen.Find -> stringResource(R.string.tool_nearby)
         Screen.History -> stringResource(R.string.tool_battery_history)

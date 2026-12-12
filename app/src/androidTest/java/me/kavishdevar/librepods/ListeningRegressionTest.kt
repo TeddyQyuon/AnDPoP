@@ -23,6 +23,47 @@ class ListeningRegressionTest {
     @get:Rule val compose = createComposeRule()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun verifiedSignalRejectsWrongDeviceDelayedAndFutureReadings() {
+        val signal = me.kavishdevar.librepods.bluetooth.BLEManager.Signal("one", -64, 100L)
+        assertEquals(-64, signal.reading("one", 12_099L))
+        assertNull(signal.reading("two", 101L))
+        assertNull(signal.reading("one", 99L))
+        assertNull(signal.reading("one", 12_100L))
+        assertNull(signal.copy(rssi = 127).reading("one", 100L))
+    }
+
+    @Test fun demoPairSwitchKeepsProfilesSeparateAndNeverReportsRealSignal() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val buds = model.uiState.value
+        val max = model.demoDevices().single { it.isHeadphones() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                AppNavGraph(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        compose.runOnIdle { assertTrue(ListeningProfile.Focus.applyTo(model)) }
+        fun select(name: String) {
+            compose.onNodeWithContentDescription(context.getString(R.string.devices_title)).performClick()
+            compose.onNodeWithText(name).performScrollTo().performClick()
+            compose.runOnIdle { assertEquals(listOf(Screen.Dashboard), stack.toList()) }
+        }
+        select(max.deviceName)
+        compose.runOnIdle {
+            assertTrue(model.uiState.value.isHeadphones())
+            assertFalse(ListeningProfile.Commute.applyTo(model))
+            assertTrue(ListeningProfile.Voices.applyTo(model))
+            assertNull(model.nearbySignal())
+        }
+        select(buds.deviceName)
+        compose.runOnIdle {
+            assertTrue(ListeningProfile.Focus.matches(model.uiState.value))
+            assertTrue(ListeningProfile.Voices.matches(model.demoDevices().single { it.isHeadphones() }))
+            model.setDemoMode(false)
+            assertTrue(model.demoDevices().isEmpty())
+        }
+    }
+
     @Test fun galleryHasNineImagesAndZoomCoversBothOrientations() {
         val builtIn = Scene.entries.filter { it != Scene.Photo }
         assertEquals(9, builtIn.map { it.photo }.distinct().size)

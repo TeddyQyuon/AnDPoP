@@ -39,6 +39,7 @@ import me.kavishdevar.librepods.presentation.theme.LocalAndpopPalette
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsUiState
 
 internal enum class DashboardDeviceControl {
+    Devices,
     Rename,
     Microphone,
     LeftStem,

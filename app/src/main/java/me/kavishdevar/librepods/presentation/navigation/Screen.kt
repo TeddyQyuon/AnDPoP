@@ -33,6 +33,9 @@ sealed interface Screen : NavKey {
     data object AppSettings : Screen
 
     @Serializable
+    data object Devices : Screen
+
+    @Serializable
     data object Sound : Screen
 
     @Serializable

@@ -211,6 +211,7 @@ internal fun DashboardContent(
         ) {
             DashboardTopBar(
                 onAccount = onAccount,
+                onDevices = { onDeviceControl(DashboardDeviceControl.Devices) },
                 onSettings = if (connected) ({ onDeviceControl(DashboardDeviceControl.Advanced) }) else onAppSettings,
                 settingsLabel = stringResource(if (connected) R.string.andpop_all_device_settings else R.string.settings),
                 accountInitials = accountInitials,
@@ -322,6 +323,7 @@ private fun DashboardLoadingSkeleton() {
 private fun DashboardTopBar(
     onAccount: () -> Unit,
     onSettings: () -> Unit,
+    onDevices: () -> Unit,
     settingsLabel: String,
     accountInitials: String? = null,
 ) {
@@ -332,13 +334,15 @@ private fun DashboardTopBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.andpop_mark), null, Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
-        Text(
-            stringResource(R.string.app_name),
-            Modifier.weight(1f).padding(start = 4.dp),
-            color = palette.on,
-            style = AndpopType.titleSmall,
-        )
+        val devices = stringResource(R.string.devices_title)
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp))
+            .clickable(onClickLabel = devices, onClick = onDevices).semantics { contentDescription = devices },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Image(painterResource(R.drawable.andpop_mark), null, Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
+            Text(stringResource(R.string.app_name), Modifier.weight(1f, fill = false),
+                color = palette.on, style = AndpopType.titleSmall)
+            Icon(AndpopIcons.ChevronDown, null, Modifier.size(18.dp), tint = palette.on)
+        }
         IconButton(
             onClick = onAccount,
             modifier = Modifier.semantics { contentDescription = accountLabel },

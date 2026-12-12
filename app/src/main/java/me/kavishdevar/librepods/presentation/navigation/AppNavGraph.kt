@@ -29,6 +29,7 @@ import me.kavishdevar.librepods.account.RememberedAirPods
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.data.updates.updates
+import me.kavishdevar.librepods.presentation.screens.MyDevices
 import me.kavishdevar.librepods.presentation.screens.ListeningTools
 import me.kavishdevar.librepods.presentation.screens.SoundScreen
 import me.kavishdevar.librepods.presentation.screens.rememberListeningStore
@@ -73,7 +74,7 @@ internal fun AppNavGraph(
     onAccount: () -> Unit = {},
 ) {
     val navigate: (Screen) -> Unit = { screen ->
-        backStack.add(screen)
+        if (backStack.lastOrNull() != screen) backStack.add(screen)
     }
 
     val pop: () -> Unit = {
@@ -89,7 +90,7 @@ internal fun AppNavGraph(
     val canSchedule = connected && Capability.LISTENING_MODE in deviceState.capabilities
     val store = rememberListeningStore(airPodsViewModel, deviceState, connected)
     LaunchedEffect(connected, backStack.last()) {
-        if (!connected && backStack.last() == Screen.Sound) pop()
+        if (!connected && backStack.last() in listOf(Screen.Sound, Screen.Equalizer, Screen.AdaptiveStrength, Screen.Rename)) pop()
     }
     HomeTransitions(backStack, connected) {
         NavDisplay(
@@ -200,6 +201,7 @@ internal fun AppNavGraph(
                             val vm: AppSettingsViewModel = viewModel()
                             AppSettingsScreen(
                                 viewModel = vm,
+                                navigateToDevices = { navigate(Screen.Devices) },
                                 navigateToRoutines = if (canSchedule) ({ navigate(Screen.Routines) }) else null,
                                 navigateToTroubleshooting = { navigate(Screen.Troubleshooting) },
                                 navigateToOpenSourceLicenses = { navigate(Screen.OpenSourceLicenses) },
@@ -208,6 +210,12 @@ internal fun AppNavGraph(
                                 },
                             )
                         }
+
+                    Screen.Devices -> NavEntry(screen) {
+                        MyDevices(airPodsViewModel, deviceState, connected, navigate) {
+                            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        }
+                    }
 
                     Screen.Sound -> NavEntry(screen) {
                         if (connected) SoundScreen(airPodsViewModel, deviceState, navigate)

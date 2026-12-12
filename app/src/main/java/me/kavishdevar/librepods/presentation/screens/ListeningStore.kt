@@ -99,10 +99,12 @@ internal fun rememberListeningStore(model: AirPodsViewModel, state: AirPodsUiSta
     val context = LocalContext.current.applicationContext
     val prefs = remember(context) { context.getSharedPreferences("settings", Context.MODE_PRIVATE) }
     val owner = LocalLandscape.current?.owner
-    val address = state.caseBattery.deviceAddress ?: prefs.getString("mac_address", null)
-    val store = remember(owner, address, state.isDemoMode) {
-        val persistent = !state.isDemoMode && owner != null && !address.isNullOrBlank()
-        ListeningStore(if (persistent) prefs else null, "listening_" + owner + "_" + privateId(address.orEmpty()) + "_")
+    val address = state.caseBattery.deviceAddress ?: if (!connected) prefs.getString("mac_address", null) else null
+    val samples = remember(owner, state.isDemoMode) { mutableMapOf<String, ListeningStore>() }
+    val store = remember(owner, address, state.isDemoMode, state.actualModel.takeIf { state.isDemoMode }) {
+        if (state.isDemoMode) samples.getOrPut(state.actualModel) { ListeningStore(null, "sample") }
+        else ListeningStore(if (owner != null && !address.isNullOrBlank()) prefs else null,
+            "listening_" + owner + "_" + privateId(address.orEmpty()) + "_")
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(store, connected, lifecycle, state.caseBattery.deviceAddress) {
@@ -111,7 +113,8 @@ internal fun rememberListeningStore(model: AirPodsViewModel, state: AirPodsUiSta
             while (true) {
                 val current = model.uiState.value
                 if (current.isLocallyConnected && current.isDemoMode == state.isDemoMode &&
-                    current.caseBattery.deviceAddress == state.caseBattery.deviceAddress) {
+                    (if (current.isDemoMode) current.actualModel == state.actualModel
+                     else address != null && current.caseBattery.deviceAddress == address)) {
                     val case = current.caseBattery.current(SystemClock.elapsedRealtime())
                     store.record(dashboardBattery(current, true, current.isHeadphones(), case, case != null),
                         System.currentTimeMillis())

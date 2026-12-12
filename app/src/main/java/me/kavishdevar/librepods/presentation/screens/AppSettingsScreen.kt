@@ -123,6 +123,7 @@ fun AppSettingsScreen(
     navigateToOpenSourceLicenses: () -> Unit,
     navigateToDeveloperOptions: () -> Unit = {},
     navigateToRoutines: (() -> Unit)? = null,
+    navigateToDevices: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -175,9 +176,16 @@ fun AppSettingsScreen(
             AndpopSectionHeader(stringResource(R.string.scene_title))
             WallpaperPicker()
         }
-        if (navigateToRoutines != null && matches(R.string.tool_routines, R.string.tool_profiles)) {
-            AndpopGroup(Modifier.padding(top = 16.dp)) {
-                row { shape ->
+        val showDevices = navigateToDevices != null && matches(R.string.devices_title, R.string.andpop_bluetooth_settings)
+        val showRoutines = navigateToRoutines != null && matches(R.string.tool_routines, R.string.tool_profiles)
+        if (showDevices || showRoutines) {
+            AndpopSectionHeader(stringResource(R.string.devices_group))
+            AndpopGroup {
+                if (showDevices) row { shape ->
+                    AndpopRow(shape, stringResource(R.string.devices_title), icon = AndpopIcons.Headphones,
+                        onClick = navigateToDevices)
+                }
+                if (showRoutines) row { shape ->
                     AndpopRow(shape, stringResource(R.string.tool_routines), icon = AndpopIcons.Auto,
                         onClick = navigateToRoutines)
                 }
@@ -338,7 +346,8 @@ fun AppSettingsScreen(
         var showCredits by rememberSaveable { mutableStateOf(false) }
         var showPrivacy by rememberSaveable { mutableStateOf(false) }
         if (matches(R.string.andpop_help_and_about, R.string.andpop_privacy, R.string.troubleshooting,
-                R.string.andpop_app_version, R.string.andpop_developer_options, R.string.open_source_licenses)) {
+                R.string.andpop_app_version, R.string.andpop_phone_information, R.string.open_source_licenses) ||
+            (devOptionsEnabled && matches(R.string.andpop_developer_options))) {
         AndpopSectionHeader(stringResource(R.string.andpop_help_and_about))
         AndpopGroup {
             row { shape ->
