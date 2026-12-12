@@ -42,8 +42,11 @@ import android.view.animation.DecelerateInterpolator
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,7 +68,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -264,7 +266,7 @@ class PopupWindow(
 }
 
 @Composable
-private fun ConnectionPopupCard(
+internal fun ConnectionPopupCard(
     name: String,
     batteries: List<Battery>,
     onOpenApp: () -> Unit,
@@ -280,12 +282,7 @@ private fun ConnectionPopupCard(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-            ),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
@@ -294,6 +291,7 @@ private fun ConnectionPopupCard(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(palette.s1)
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -344,6 +342,10 @@ private fun ConnectionPopupCard(
                     battery = headphones,
                     modifier = Modifier.fillMaxWidth(),
                 )
+            } else if (LocalDensity.current.fontScale >= 1.4f) {
+                PopupBatteryCell(R.drawable.amber_pro_2_left, stringResource(R.string.andpop_left_bud), left)
+                PopupBatteryCell(R.drawable.amber_pro_2_case, stringResource(R.string.andpop_case), caseItem)
+                PopupBatteryCell(R.drawable.amber_pro_2_right, stringResource(R.string.andpop_right_bud), right)
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -391,8 +393,26 @@ private fun PopupBatteryCell(
     val level = battery?.level
     val charging = battery?.isCharging == true && level != null
 
+    val chargeLabel = if (charging) stringResource(R.string.andpop_charging) else null
+    val cell = modifier.semantics(mergeDescendants = true) {
+        if (chargeLabel != null) stateDescription = chargeLabel
+    }
+    if (LocalDensity.current.fontScale >= 1.4f) {
+        Row(cell.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(painterResource(artRes), null, Modifier.size(54.dp), contentScale = ContentScale.Fit)
+            Column(Modifier.weight(1f)) {
+                Text(label, color = palette.on2, style = AndpopType.supporting)
+                Text(if (level == null) stringResource(R.string.andpop_battery_empty)
+                    else stringResource(R.string.andpop_percent_value, level),
+                    color = palette.on, style = AndpopType.titleSmall)
+            }
+            if (level != null) PopupBatteryBar(level, charging)
+        }
+        return
+    }
     Column(
-        modifier = modifier.padding(horizontal = 6.dp),
+        modifier = cell.padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

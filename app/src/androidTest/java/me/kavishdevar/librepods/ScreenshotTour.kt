@@ -23,7 +23,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
 import me.kavishdevar.librepods.presentation.navigation.NavigationRoot
 import androidx.compose.ui.test.*
-import androidx.compose.ui.unit.DpSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import me.kavishdevar.librepods.presentation.overlays.ConnectionPopupCard
+import me.kavishdevar.librepods.presentation.overlays.IslandCapsule
+import me.kavishdevar.librepods.account.AccountPage
+import me.kavishdevar.librepods.account.AccountScreen
+import me.kavishdevar.librepods.account.AccountUiState
+import me.kavishdevar.librepods.account.AccountViewModel
 import androidx.compose.ui.unit.dp
 import me.kavishdevar.librepods.presentation.navigation.Screen
 import androidx.compose.runtime.setValue
@@ -202,18 +219,33 @@ class ScreenshotTour {
         }
     }
 
-    @OptIn(ExperimentalTestApi::class)
     @Test fun tabletHistory() {
         val model = AirPodsViewModel().apply { activateDemoMode() }
         val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.History)
+        // Measure the real layout at tablet width. ForcedSize shrinks the density below
+        // 1 on the phone emulator and produces a 318 px image with unreadable labels.
+        lateinit var capture: GraphicsLayer
         compose.setContent {
-            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(960.dp, 680.dp))) {
-                LibrePodsTheme(darkTheme = false, m3eEnabled = true, tint = AndpopTint.Glacier) {
-                    NavigationRoot(backStack = stack, airPodsViewModel = model)
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val scale = minOf(maxWidth / 960.dp, maxHeight / 680.dp, 1f)
+                val layer = rememberGraphicsLayer()
+                capture = layer
+                Box(Modifier.requiredSize(960.dp, 680.dp).graphicsLayer(scaleX = scale, scaleY = scale)
+                    .drawWithContent {
+                        layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(layer)
+                    }) {
+                    LibrePodsTheme(darkTheme = false, m3eEnabled = true, tint = AndpopTint.Glacier) {
+                        NavigationRoot(backStack = stack, airPodsViewModel = model)
+                    }
                 }
             }
         }
-        save("gallery-tablet-history-light")
+        compose.waitForIdle()
+        val bitmap = runBlocking { capture.toImageBitmap().asAndroidBitmap() }
+        File(outputDir, "gallery-tablet-history-light.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         compose.onNodeWithContentDescription(context.getString(R.string.andpop_account)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.tool_week)).assertIsDisplayed()
@@ -351,18 +383,70 @@ class ScreenshotTour {
         var page by mutableStateOf(0)
         compose.setContent {
             LibrePodsTheme(darkTheme = false, m3eEnabled = true) {
-                when (page) {
-                    0 -> OnboardingScreen {}
-                    1 -> PrivacyPolicyPage(onForward = {})
-                    else -> PermissionsPage(onBackward = {}, onForward = {})
+                if (page == 0) OnboardingScreen {}
+                else Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    if (page == 1) PrivacyPolicyPage(onForward = {})
+                    else PermissionsPage(onBackward = {}, onForward = {})
                 }
             }
         }
         save("app-12-onboarding-welcome")
         compose.runOnIdle { page = 1 }
         save("setup-privacy")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithText(context.getString(R.string.andpop_continue)).performScrollTo()
+            .assertIsDisplayed().assertHasClickAction()
+        save("setup-privacy-continue")
         compose.runOnIdle { page = 2 }
         save("setup-permissions")
+    }
+
+    @Test fun guestAndAccountForms() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as android.app.Application
+        var page by mutableStateOf(AccountPage.Profile)
+        val model = compose.runOnIdle { AccountViewModel(app) }
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true, tint = AndpopTint.Sage) {
+                AccountScreen(AccountUiState(page = page, busy = false, entered = true), model, null)
+            }
+        }
+        save("account-guest")
+        for (form in listOf(AccountPage.Login, AccountPage.SignUp, AccountPage.Forgot)) {
+            compose.runOnIdle { page = form }
+            save("account-" + form.name.lowercase())
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun connectionSurfaces() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var page by mutableStateOf(0)
+        var opened = 0
+        var closed = 0
+        var undone = 0
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(if (page == 1) 2f else 1f)) {
+                LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Glacier) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+                        if (page <= 1) ConnectionPopupCard(demoState.deviceName, demoState.battery,
+                            onOpenApp = { opened++ }, onClose = { closed++ })
+                        else IslandCapsule(demoState.deviceName, context.getString(R.string.island_connected_text),
+                            18, showUndo = page == 3, isMax = false, onOpenApp = { opened++ }, onUndo = { undone++ })
+                    }
+                }
+            }
+        }
+        save("overlay-popup")
+        compose.onNodeWithContentDescription(context.getString(R.string.andpop_account_close)).performClick()
+        compose.runOnIdle { page = 1 }
+        save("overlay-popup-200")
+        compose.onNodeWithText(context.getString(R.string.andpop_popup_open_app)).performScrollTo().performClick()
+        compose.runOnIdle { page = 2 }
+        save("overlay-island")
+        compose.onNodeWithText(demoState.deviceName).performClick()
+        compose.runOnIdle { page = 3 }
+        compose.onNodeWithText(context.getString(R.string.andpop_undo)).performClick()
+        compose.runOnIdle { check(opened == 2 && closed == 1 && undone == 1) }
     }
 
     @Test fun detailScreensForStore() {

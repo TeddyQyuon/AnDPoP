@@ -6,9 +6,11 @@
 
 | Area | In 2.0.0 | Still to do |
 | --- | --- | --- |
-| Wallpaper gallery (feature branch) | Nine bundled scenes, system photo picker, private cropped photo per profile, battery panel opacity, Settings search and Device / Sound / Settings navigation. | Check picker cancellation, rotation, contrast and large text on a phone. |
-| Listening tools (feature branch) | Sound applies Balanced, Focus, Commute or Voices with capability checks. Find shows recent verified Bluetooth signal for the whole device. History retains local quarter-hour readings, grouped by component. Routines support editing, schedule preview and Run now. | Confirm device commands and signal with paired hardware. History and scheduled profiles run only with the app in the foreground and a connected device. |
-| Color system | Seven themes from one tonal scale, one choice for light and dark, migration from `andpop_dark_tint` (decision 10). Tonal surfaces replace the glass panels. | |
+| Wallpaper gallery (feature branch) | Nine bundled scenes, private photo and crop per profile, opacity and searchable Settings. Picker callbacks, reload, removal, profile separation and editor state restoration have instrumented coverage. | Try a cloud-backed photo, rotate during selection and force-stop the app after saving on a phone. |
+| Device and My devices (feature branch) | Component selection changes the artwork and opens the corresponding battery history. My devices lists bonded AirPods by service UUID. Android Bluetooth settings handle real pair changes. Demo selections have separate in-memory state. | Verify pair changes with two physical devices and check inactive and disconnected states. |
+| Listening tools (feature branch) | Sound applies Balanced, Focus, Commute or Voices where supported. Find reports a recent verified whole-device signal and a visual pulse. History groups quarter-hour readings by component. Routines support editing, schedule preview and Run now. | Check firmware-specific commands, signal expiry and reconnects on hardware. Sampling and timed profiles require a foreground connection. |
+| Navigation and accessibility (feature branch) | The Device, Sound and Settings tabs reserve system insets and dock space. Detail screens use the app bar and switch to two panes at a measured 840 dp. Large text stacks switches and values. | Verify TalkBack traversal and focus return on a physical phone with gesture and three-button navigation. |
+| Color system | Seven themes from one tonal scale, one choice for light and dark, migration from `andpop_dark_tint` (decision 10). Wallpaper screens layer translucent tonal panels over a contrast gradient. | |
 | Dashboard | Top bar with mark, account and settings buttons. Hero card with battery cells, refresh and Battery details. Sliding listening-mode control. Sound, AirPods controls, press-and-hold tiles, About. Disconnected state with Reconnect, pairing guide with "Try demo mode", loading skeleton while service binds, two-pane detail layout at ≥ 840 dp. Restyled battery sheet. | |
 | Settings | Live appearance previews, color swatches, grouped rows with icons, overlay-permission banner, volume slider, connection chips (decision 3), privacy summary, credits, app version (7-tap unlock), Developer options (decision 4), collapsible phone information, trademark notice. | |
 | Detail screens | Shared `AndpopDetailPage`/`AndpopGroup`/`AndpopSliderRow`/`AndpopSegmentedRow` styling, regrouped All device settings with disconnect confirmation (decision 2), Low/Mid/High equalizer sliders with curve preview (decision 9), segmented speed pickers, copyable firmware values, 3-step non-root log recorder, unified detail/hearing screens. | |
@@ -17,7 +19,26 @@
 | Type | Bundled Roboto Flex variable font + OFL license (decision 8). | |
 | Play readiness | Added `play` product flavor (`PLAY_BUILD = true`, `src/play` no-op Xposed stubs, excluded `libl2c_fcr_hook.so`), stripped privileged permissions in `app/src/play/AndroidManifest.xml`, hid Developer options & Hearing Aid routes in `play`, scrubbed leftover branding, moved strings to resources, drafted Privacy Policy, Data Safety, Store Listing, Play Console guide, generated Play Store graphics, and shipped static legal/deletion HTML pages (`docs/privacy.html`, `docs/delete-account.html`) wired in `PrivacyLinks.kt`. | Enable GitHub Pages (`main / /docs`), add upload keystore, submit in Play Console, and verify physical AirPods |
 
-Screenshots of the built app, rendered by `ScreenshotTour` on the CI emulator (320 dp wide, so the battery cells use their stacked layout):
+### Wallpaper Gallery verification
+
+Use the `ui-screenshots` artifact from the branch build for current captures. The reference is `AnDPoP-Wallpaper-Gallery.html`. The app renders its UI in Kotlin and Compose.
+
+| Reference area | What to inspect in the artifact |
+| --- | --- |
+| Device, Sound, Settings and My devices | `gallery-*` captures use the production navigation root. Check the selected bud, glass meters, EQ and profile selection, search field, full gallery and crop. `app-*` includes the seven themes, AirPods Max, pairing and disconnected states. |
+| History, Find and routines | Check the two-pane tablet layout, end of the phone chart, visual pulse controls, editor and preview. Gaps stay visible when there are no readings. The prototype’s simulated distances and per-bud signal sliders are omitted. |
+| Device controls | `detail-*` covers call and stem assignments, microphone, accessibility, firmware, adaptive audio, hearing controls, gestures, troubleshooting, licenses and rename. Hearing and transparency routes follow flavor restrictions. |
+| Onboarding and account | `setup-*`, `account-*` and the welcome capture show permission explanations, guest access and email forms. Screenshots use sample or empty state. |
+| Android surfaces | `overlay-*` renders the popup and island components in an activity. Android owns overlay placement, notifications, system pickers, widgets and Quick Settings. Check these with permission granted and denied on a device. |
+
+The connection tests use simulated packets and failed writes. The optional ATT reader belongs to one socket. A response timeout stops new ATT requests until reconnect so a late response cannot confirm another setting. Verify the vendor-hook path on supported FOSS hardware. For each model, check the actual mode and EQ after changing profiles, case lid updates, stale BLE readings, reconnect and switching pairs.
+
+**Background evaluation.** Sampling and scheduling run while the activity is resumed and the device is connected. A background implementation would need one owner in the existing connected-device service, opt-in, cancellation on disconnect and profile changes, and shared per-minute duplicate protection. First measure power consumption and missed triggers under Doze, process death and clock changes. This branch adds no background permission or exact alarm.
+
+#### Earlier 2.0 screenshots
+
+These checked-in pictures predate the gallery changes.
+
 
 | | | | |
 | --- | --- | --- | --- |

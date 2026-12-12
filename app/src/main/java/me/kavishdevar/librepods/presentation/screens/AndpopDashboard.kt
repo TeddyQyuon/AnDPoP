@@ -259,7 +259,7 @@ internal fun DashboardContent(
                             BatterySection(
                                 items = battery,
                                 model = model,
-                                caseNeedsReading = connected && battery.any { it.art == DeviceArtKind.Case } && !caseCurrent,
+                                caseNeedsReading = connected && !state.isDemoMode && battery.any { it.art == DeviceArtKind.Case } && !caseCurrent,
                                 refreshing = refreshing,
                                 onRefresh = onRefresh,
                                 onQuickView = { showBattery = true },

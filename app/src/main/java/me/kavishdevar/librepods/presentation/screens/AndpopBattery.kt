@@ -132,7 +132,10 @@ internal fun dashboardBattery(
             add(right.tile(DeviceArtKind.Right, R.string.andpop_right))
         }
     }
-    if (!headphones && (connected || state.caseBattery.deviceAddress != null || caseReading != null)) {
+    if (!headphones && state.isDemoMode && connected && caseReading == null) {
+        val sample = state.battery.firstOrNull { it.component == BatteryComponent.CASE }
+        add(sample.tile(DeviceArtKind.Case, R.string.andpop_case))
+    } else if (!headphones && (connected || state.caseBattery.deviceAddress != null || caseReading != null)) {
         add(
             DashboardBattery(
                 art = DeviceArtKind.Case,

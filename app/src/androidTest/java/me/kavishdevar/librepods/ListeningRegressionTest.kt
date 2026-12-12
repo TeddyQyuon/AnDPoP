@@ -118,6 +118,23 @@ class ListeningRegressionTest {
         assertFalse(model.uiState.value.automaticEarDetectionEnabled)
     }
 
+    @Test fun caseReportsExpireAndCannotCrossPairsOrUseFutureReadings() {
+        val first = me.kavishdevar.librepods.data.CaseBatterySnapshot().startSession("one")
+            .receiveDirect(demoState.battery, 1000L)
+        assertNull(first.current(999L))
+        assertEquals(76, first.current(30999L)?.level)
+        assertNull(first.current(31000L))
+        val nearby = first.receiveNearby("one", 35, false, false, 32000L)
+        assertEquals(35, nearby.current(43999L)?.level)
+        assertNull(nearby.current(44000L))
+        assertNull(nearby.startSession("two").lastKnown)
+        assertNull(nearby.startSession("one").current(32001L))
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val sample = dashboardBattery(model.uiState.value, true, false, null, false)
+        assertEquals(76, sample.single { it.art == DeviceArtKind.Case }.level)
+        assertNull(dashboardBattery(demoState.copy(isDemoMode = false), true, false, null, false).last().level)
+    }
+
     @Test fun verifiedSignalRejectsWrongDeviceDelayedAndFutureReadings() {
         val signal = me.kavishdevar.librepods.bluetooth.BLEManager.Signal("one", -64, 100L)
         assertEquals(-64, signal.reading("one", 12_099L))

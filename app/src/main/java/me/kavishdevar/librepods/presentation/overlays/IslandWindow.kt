@@ -70,6 +70,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -349,7 +352,7 @@ class IslandWindow(private val context: Context) {
 }
 
 @Composable
-private fun IslandCapsule(
+internal fun IslandCapsule(
     title: String,
     subtitle: String,
     batteryLevel: Int?,
@@ -360,6 +363,7 @@ private fun IslandCapsule(
 ) {
     val palette = LocalAndpopPalette.current
     val shape = RoundedCornerShape(32.dp)
+    val large = LocalDensity.current.fontScale >= 1.4f
     Row(
         modifier = Modifier
             .widthIn(max = 440.dp)
@@ -373,7 +377,7 @@ private fun IslandCapsule(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        if (!large) Box(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(14.dp))
@@ -416,6 +420,10 @@ private fun IslandCapsule(
             ) {
                 Text(stringResource(R.string.andpop_undo), style = AndpopType.label)
             }
+        } else if (large) {
+            Text(if (batteryLevel == null) stringResource(R.string.andpop_battery_empty)
+                else stringResource(R.string.andpop_percent_value, batteryLevel),
+                color = palette.on, style = AndpopType.label)
         } else {
             val level = batteryLevel ?: 0
             val ringColor = when {
@@ -423,8 +431,10 @@ private fun IslandCapsule(
                 level <= 20 -> palette.warning
                 else -> palette.charge
             }
+            val percent = batteryLevel?.let { stringResource(R.string.andpop_percent_value, it) }
+                ?: stringResource(R.string.andpop_battery_empty)
             Box(
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(44.dp).clearAndSetSemantics { contentDescription = percent },
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.size(40.dp)) {

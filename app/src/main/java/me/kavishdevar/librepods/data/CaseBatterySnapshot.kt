@@ -34,8 +34,8 @@ data class CaseBatterySnapshot(
     }
 
     fun current(now: Long): CaseBatteryReading? {
-        val directCurrent = direct?.takeIf { now - it.observedAt < DIRECT_LIFETIME_MS }
-        val nearbyCurrent = nearby?.takeIf { now - it.observedAt < NEARBY_LIFETIME_MS }
+        val directCurrent = direct?.takeIf { now - it.observedAt in 0L until DIRECT_LIFETIME_MS }
+        val nearbyCurrent = nearby?.takeIf { now - it.observedAt in 0L until NEARBY_LIFETIME_MS }
         return when {
             directCurrent == null -> nearbyCurrent
             nearbyCurrent != null && !nearbyCurrent.estimated && nearbyCurrent.observedAt > directCurrent.observedAt -> nearbyCurrent
