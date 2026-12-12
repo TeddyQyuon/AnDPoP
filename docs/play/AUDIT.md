@@ -113,7 +113,7 @@
 
 ## 7. Network Endpoints
 
-1. **Default Supabase Auth Project** (`account/AccountViewModel.kt:21-24`): `https://btfbwwnbkarlpcqmkzzb.supabase.co` (HTTPS only via `HttpsURLConnection` in `SupabaseAccountClient.kt` with `instanceFollowRedirects = false`):
+1. **Default Supabase Auth Project** (`account/AccountViewModel.kt:21-24`): `https://zxhcibfthyokslvookhj.supabase.co` (HTTPS only via `HttpsURLConnection` in `SupabaseAccountClient.kt` with `instanceFollowRedirects = false`):
    - `POST /auth/v1/token?grant_type=password`
    - `POST /auth/v1/signup?redirect_to=...`
    - `POST /auth/v1/recover?redirect_to=...`

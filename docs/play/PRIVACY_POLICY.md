@@ -38,7 +38,7 @@ Signing in is completely optional. If you choose to create or sign into an AnDPo
 - **Purpose:** Account authentication, password recovery emails, and maintaining separate local profiles/remembered device preferences on your device. (Device settings and battery readings stay on your phone and are not synced to the cloud.)
 - **Encryption & storage on device:** Session tokens, user ID, and email are encrypted at rest with **Android Keystore (`AES/GCM/NoPadding`)** inside `context.noBackupFilesDir/andpop-account-v1`, which is excluded from Android backups.
 - **Encryption in transit:** All communication with the authentication service uses **HTTPS (TLS)** exclusively (`cleartextTrafficPermitted="false"`).
-- **Third-party sharing:** AnDPoP does not sell or share your email address or personal data with advertisers, data brokers, or unrelated third parties. **[NEEDS LEGAL REVIEW]** *Sub-processor note: Authentication requests are processed by the configured Supabase project backend (default project `btfbwwnbkarlpcqmkzzb.supabase.co`).*
+- **Third-party sharing:** AnDPoP does not sell or share your email address or personal data with advertisers, data brokers, or unrelated third parties. **[NEEDS LEGAL REVIEW]** *Sub-processor note: Authentication requests are processed by the configured Supabase project backend (default project `zxhcibfthyokslvookhj.supabase.co`).*
 
 ---
 
