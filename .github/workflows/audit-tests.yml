@@ -71,7 +71,9 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          # The google_apis image's emulator crashed on every run once a test typed into a
+          # text field (the routine editor). The plain image matches "Verify FOSS testing build".
+          target: default
           arch: x86_64
           disable-animations: true
           script: |
