@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
     <string name="scene_title">Wallpaper</string>
     <string name="scene_fjord">Fjord</string>
     <string name="scene_pines">Pines</string>

@@ -248,18 +248,19 @@ class AACPManager {
         fun onCapabilitiesReceived(capabilities: List<Capability>)
     }
 
-    fun parseStemPressResponse(data: ByteArray): Pair<StemPressType, StemPressBudType> {
+    /** Returns null for a malformed packet or a press type this app doesn't know yet. */
+    fun parseStemPressResponse(data: ByteArray): Pair<StemPressType, StemPressBudType>? {
         Log.d(TAG, "Parsing Stem Press Response: ${data.joinToString(" ") { "%02X".format(it) }}")
-        if (data.size != 8) {
-            throw IllegalArgumentException("Data array too short to parse Stem Press Response")
-        }
-        if (data[4] != Opcodes.STEM_PRESS) {
-            throw IllegalArgumentException("Data array does not start with STEM_PRESS opcode")
+        if (data.size != 8 || data[4] != Opcodes.STEM_PRESS) {
+            Log.w(TAG, "Ignoring malformed stem press packet (${data.size} bytes)")
+            return null
         }
         val type = StemPressType.fromByte(data[6])
-            ?: throw IllegalArgumentException("Unknown Stem Press Type: ${data[5]}")
         val bud = StemPressBudType.fromByte(data[7])
-            ?: throw IllegalArgumentException("Unknown Stem Press Bud Type: ${data[6]}")
+        if (type == null || bud == null) {
+            Log.w(TAG, "Ignoring unknown stem press: type ${data[6]}, bud ${data[7]}")
+            return null
+        }
         return Pair(type, bud)
     }
 
@@ -323,26 +324,26 @@ class AACPManager {
         Log.d(
             TAG, "Parsing Proximity Keys Response: ${data.joinToString(" ") { "%02X".format(it) }}"
         )
-        if (data.size < 4) {
-            throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
+        if (data.size < 7 || data[4] != Opcodes.PROXIMITY_KEYS_RSP) {
+            Log.w(TAG, "Ignoring malformed proximity keys packet (${data.size} bytes)")
+            return emptyMap()
         }
-        if (data[4] != Opcodes.PROXIMITY_KEYS_RSP) {
-            throw IllegalArgumentException("Data array does not start with PROXIMITY_KEYS_RSP opcode")
-        }
-        val keyCount = data[6].toInt()
+        val keyCount = data[6].toInt() and 0xFF
         val keys = mutableMapOf<ProximityKeyType, ByteArray>()
         var offset = 7
         for (i in 0 until keyCount) {
             Log.d(TAG, "Parsing Proximity Key $i")
             if (offset + 3 >= data.size) {
-                throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
+                Log.w(TAG, "Proximity keys packet ends early; ignoring it")
+                return emptyMap()
             }
             val keyType = data[offset]
             val keyLength = data[offset + 2].toInt()
             Log.d(TAG, "Key Type: ${keyType.toString(16)}, Key Length: $keyLength")
             offset += 4
-            if (offset + keyLength > data.size) {
-                throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
+            if (keyLength < 0 || offset + keyLength > data.size) {
+                Log.w(TAG, "Proximity key is longer than the packet; ignoring it")
+                return emptyMap()
             }
             val key = ByteArray(keyLength)
             System.arraycopy(data, offset, key, 0, keyLength)
@@ -479,12 +480,22 @@ class AACPManager {
             }
 
             Opcodes.CONNECTED_DEVICES -> {
+                val devices = try {
+                    parseConnectedDevicesResponse(packet)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Ignoring malformed connected devices packet: ${e.message}")
+                    return
+                }
                 oldConnectedDevices = connectedDevices
-                connectedDevices = parseConnectedDevicesResponse(packet)
+                connectedDevices = devices
                 callback?.onConnectedDevicesReceived(connectedDevices)
             }
 
             Opcodes.SMART_ROUTING_RESP -> {
+                if (packet.size < 12) {
+                    Log.w(TAG, "Ignoring short smart routing packet (${packet.size} bytes)")
+                    return
+                }
                 val packetString = packet.decodeToString()
                 val sender =
                     packet.sliceArray(6..11).reversedArray().joinToString(":") { "%02X".format(it) }
@@ -562,6 +573,10 @@ class AACPManager {
             Opcodes.INFORMATION -> {
                 Log.d(TAG, "Parsing Information Packet")
                 val information = parseInformationPacket(packet)
+                if (information == null) {
+                    Log.w(TAG, "Ignoring information packet without a name or model number")
+                    return
+                }
                 callback?.onDeviceInformationReceived(information)
             }
 
@@ -1182,13 +1197,13 @@ class AACPManager {
             TAG,
             "Parsing Connected Devices Response: ${data.joinToString(" ") { "%02X".format(it) }}"
         )
-        if (data.size < 8) {
+        if (data.size < 9) {
             throw IllegalArgumentException("Data array too short to parse Connected Devices Response")
         }
         if (data[4] != Opcodes.CONNECTED_DEVICES) {
             throw IllegalArgumentException("Data array does not start with CONNECTED_DEVICES opcode")
         }
-        val deviceCount = data[8].toInt()
+        val deviceCount = data[8].toInt() and 0xFF
         val devices = mutableListOf<ConnectedDevice>()
 
         var offset = 9
@@ -1236,7 +1251,9 @@ class AACPManager {
         audioSource = null
     }
 
-    fun parseInformationPacket(packet: ByteArray): AirPodsInformation {
+    /** Returns null when the packet holds no name or model number, so stored values aren't wiped. */
+    fun parseInformationPacket(packet: ByteArray): AirPodsInformation? {
+        if (packet.size <= 6) return null
         val data = packet.sliceArray(6 until packet.size)
 
         var index = 0
@@ -1254,7 +1271,8 @@ class AACPManager {
             strings.add(str)
         }
 
-        strings.removeAt(0) // I'm too lazy to adjust, just removing the first empty string
+        if (strings.isNotEmpty()) strings.removeAt(0) // the first string isn't one of the fields below
+        if (strings.getOrNull(0).isNullOrBlank() && strings.getOrNull(1).isNullOrBlank()) return null
 
         return AirPodsInformation(
             name = strings.getOrNull(0) ?: "",

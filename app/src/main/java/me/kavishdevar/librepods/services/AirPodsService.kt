@@ -272,12 +272,16 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 Log.d(TAG, "Seems no device has taken over, we will.")
                 val bluetoothManager = getSystemService(BluetoothManager::class.java)
                 val bluetoothAdapter = bluetoothManager.adapter
-                val bluetoothDevice = bluetoothAdapter.getRemoteDevice(
-                    sharedPreferences.getString(
-                        "mac_address", ""
-                    ) ?: ""
-                )
-                connectToSocket(bluetoothAdapter, bluetoothDevice)
+                val savedAddress = sharedPreferences.getString("mac_address", "") ?: ""
+                if (!BluetoothAdapter.checkBluetoothAddress(savedAddress)) {
+                    Log.w(TAG, "No valid saved AirPods address; not taking over")
+                    return
+                }
+                val bluetoothDevice = bluetoothAdapter.getRemoteDevice(savedAddress)
+                // BLE callbacks arrive on the main thread; connecting blocks, so do it off it.
+                CoroutineScope(Dispatchers.IO).launch {
+                    connectToSocket(bluetoothAdapter, bluetoothDevice)
+                }
             }
         }
 
@@ -593,7 +597,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         val leAvailableForAudio =
                             bleManager.getMostRecentStatus()?.isLeftInEar == true || bleManager.getMostRecentStatus()?.isRightInEar == true
 //                        if ((CrossDevice.isAvailable && !isConnectedLocally && earDetectionNotification.status.contains(0x00)) || leAvailableForAudio) CoroutineScope(Dispatchers.IO).launch {
-                        if (leAvailableForAudio) runBlocking {
+                        // Never block the main thread here: takeOver can open the AACP socket,
+                        // which waits up to several seconds and would freeze the app on a call.
+                        if (leAvailableForAudio) CoroutineScope(Dispatchers.IO).launch {
                             takeOver("call")
                         }
                         if (config.headGestures) {
@@ -866,6 +872,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
 
             override fun onEarDetectionReceived(earDetection: ByteArray) {
+                if (earDetection.size < 8) {
+                    Log.w(TAG, "Ignoring short ear detection packet (${earDetection.size} bytes)")
+                    return
+                }
                 sendBroadcast(Intent(AirPodsNotifications.EAR_DETECTION_DATA).apply {
                     val list = earDetectionNotification.status
                     val bytes = ByteArray(2)
@@ -883,6 +893,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
 
             override fun onConversationAwarenessReceived(conversationAwareness: ByteArray) {
+                if (conversationAwareness.size < 10) {
+                    Log.w(TAG, "Ignoring short conversation awareness packet (${conversationAwareness.size} bytes)")
+                    return
+                }
                 conversationAwarenessNotification.setData(conversationAwareness)
                 sendBroadcast(Intent(AirPodsNotifications.CA_DATA).apply {
                     putExtra("data", conversationAwarenessNotification.status)
@@ -1091,7 +1105,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
             override fun onStemPressReceived(stemPress: ByteArray) {
 
-                val (stemPressType, bud) = aacpManager.parseStemPressResponse(stemPress)
+                val (stemPressType, bud) = aacpManager.parseStemPressResponse(stemPress) ?: return
 
                 Log.d(
                     "AirPodsParser",
@@ -2720,15 +2734,26 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                 val bytes = buffer.copyOfRange(0, bytesRead)
                                 val formattedHex = bytes.joinToString(" ") { "%02X".format(it) }
 //                                    CrossDevice.sendReceivedPacket(bytes)
-                                updateNotificationContent(
-                                    true,
-                                    sharedPreferences.getString("name", device.name),
-                                    batteryNotification.getBattery()
-                                )
+                                val headTracking = isHeadTrackingData(data)
+                                // Head tracking streams many packets a second; they don't change
+                                // anything the notification shows.
+                                if (!headTracking) {
+                                    updateNotificationContent(
+                                        true,
+                                        sharedPreferences.getString("name", device.name),
+                                        batteryNotification.getBattery()
+                                    )
+                                }
 
-                                aacpManager.receivePacket(data)
+                                // A packet we can't parse must not end the connection: only
+                                // socket errors below mean the AirPods disconnected.
+                                try {
+                                    aacpManager.receivePacket(data)
+                                } catch (e: Exception) {
+                                    Log.w(TAG, "Ignoring packet that failed to parse: ${e.javaClass.simpleName}: ${e.message}")
+                                }
 
-                                if (!isHeadTrackingData(data)) {
+                                if (!headTracking) {
                                     Log.d("AirPodsData", "Data received: $formattedHex")
                                     logPacket(data, "AirPods")
                                 }
