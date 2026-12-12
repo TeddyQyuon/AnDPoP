@@ -1,0 +1,23 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="scene_title">Wallpaper</string>
+    <string name="scene_fjord">Fjord</string>
+    <string name="scene_pines">Pines</string>
+    <string name="scene_alpenglow">Alpenglow</string>
+    <string name="scene_aurora">Aurora</string>
+    <string name="scene_tide">Tide</string>
+    <string name="scene_dunes">Dunes</string>
+    <string name="scene_glacier">Glacier</string>
+    <string name="scene_clouds">Clouds</string>
+    <string name="scene_crescent">Crescent</string>
+    <string name="scene_photo">My photo</string>
+    <string name="scene_choose">Choose from gallery</string>
+    <string name="scene_error">Could not open or save this image. Try a different photo.</string>
+    <string name="scene_edit">Adjust wallpaper</string>
+    <string name="scene_remove">Remove photo</string>
+    <string name="scene_original">Only the private copy in AnDPoP will be removed. The original stays in your gallery.</string>
+    <string name="scene_drag">Drag to reposition. Pinch or use the slider to zoom.</string>
+    <string name="scene_private">Photos stay on this device.</string>
+    <string name="scene_opacity">Glass opacity · %1$d%%</string>
+    <string name="scene_use">Use photo</string>
+    <string name="scene_search">Search settings</string>
+</resources>

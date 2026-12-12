@@ -20,7 +20,12 @@ internal data class AccountMemory(
     val session: AuthSession? = null,
     val flow: PendingAuth? = null,
     val recovering: Boolean = false,
-)
+) {
+    fun withDefaultProject(default: AuthProject, retiredUrl: String): AccountMemory = when (project?.url) {
+        null, retiredUrl -> AccountMemory(project = default)
+        else -> this
+    }
+}
 
 internal class AccountVault(context: Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "andpop-account-v1"))

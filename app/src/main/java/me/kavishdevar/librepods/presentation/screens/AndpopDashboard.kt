@@ -14,7 +14,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import me.kavishdevar.librepods.presentation.theme.LandscapeLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,11 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -72,6 +69,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import me.kavishdevar.librepods.R
@@ -109,6 +107,7 @@ internal fun AndpopDashboard(
     onAccount: () -> Unit,
     onTroubleshooting: () -> Unit,
     accountInitials: String? = null,
+    listeningStore: ListeningStore? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -137,6 +136,7 @@ internal fun AndpopDashboard(
         state = state,
         connected = connected,
         caseReading = current ?: snapshot.lastKnown,
+        listeningStore = listeningStore,
         caseCurrent = current != null,
         refreshing = refreshing,
         loading = loading,
@@ -184,11 +184,11 @@ internal fun DashboardContent(
     accountInitials: String? = null,
     onTryDemo: (() -> Unit)? = null,
     onExitDemo: (() -> Unit)? = null,
+    listeningStore: ListeningStore? = null,
 ) {
     val palette = LocalAndpopPalette.current
     val model = state.instance?.model
-    val headphones = state.modelName.startsWith("AirPods Max") ||
-        state.battery.any { it.component == BatteryComponent.HEADPHONES }
+    val headphones = state.isHeadphones()
     val battery = dashboardBattery(state, connected, headphones, caseReading, caseCurrent)
     var showBattery by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(battery.isEmpty()) {
@@ -204,31 +204,32 @@ internal fun DashboardContent(
     }
     val batteryVisible = showBattery && battery.isNotEmpty()
     val blur by animateDpAsState(if (batteryVisible) 12.dp else 0.dp, label = "Battery details blur")
-    val glow = palette.glow
+    val scroll = rememberScrollState()
 
-    Box(
-        Modifier.fillMaxSize().background(palette.bg)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        listOf(glow.copy(alpha = 0.75f), Color.Transparent),
-                        center = Offset(size.width / 2f, -size.height * 0.06f),
-                        radius = size.width * 1.05f,
-                    ),
-                )
-            }
-            .blur(blur)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    Box(Modifier.fillMaxSize().blur(blur), contentAlignment = Alignment.TopCenter) {
+        LandscapeLayer(hero = connected && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.4f,
+            scroll = (scroll.value / androidx.compose.ui.platform.LocalDensity.current.density).toInt())
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.widthIn(max = 560.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         ) {
-            DashboardTopBar(onAccount, onAppSettings, accountInitials)
+            DashboardTopBar(
+                onAccount = onAccount,
+                onDevices = { onDeviceControl(DashboardDeviceControl.Devices) },
+                onSettings = if (connected) ({ onDeviceControl(DashboardDeviceControl.Advanced) }) else onAppSettings,
+                settingsLabel = stringResource(if (connected) R.string.andpop_all_device_settings else R.string.settings),
+                accountInitials = accountInitials,
+            )
 
             if (state.isDemoMode && onExitDemo != null) {
-                InfoBanner(
+                if (androidx.compose.ui.platform.LocalDensity.current.fontScale >= 1.3f) {
+                    Text(stringResource(R.string.andpop_demo_banner), Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        color = palette.on2, style = AndpopType.supporting)
+                    TextButton(onClick = onExitDemo, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.andpop_exit_demo), color = palette.pri, style = AndpopType.label)
+                    }
+                } else InfoBanner(
                     text = stringResource(R.string.andpop_demo_banner),
                     modifier = Modifier.padding(bottom = 12.dp),
                     icon = AndpopIcons.Sparkle,
@@ -246,6 +247,8 @@ internal fun DashboardContent(
                         title = if (connected) state.deviceName.ifBlank { model?.displayName ?: stringResource(R.string.andpop_airpods_fallback) }
                             else state.deviceName.ifBlank { stringResource(R.string.andpop_pair_title) },
                         model = model,
+                        onDevices = { onDeviceControl(DashboardDeviceControl.Devices) },
+                        rename = if (connected) ({ onDeviceControl(DashboardDeviceControl.Rename) }) else null,
                         status = when {
                             connected -> Triple(stringResource(R.string.andpop_connected), PillTone.Success, false)
                             reconnecting -> Triple(stringResource(R.string.andpop_connecting), PillTone.Neutral, true)
@@ -256,15 +259,18 @@ internal fun DashboardContent(
                             BatterySection(
                                 items = battery,
                                 model = model,
-                                caseNeedsReading = connected && battery.any { it.art == DeviceArtKind.Case } && !caseCurrent,
+                                caseNeedsReading = connected && !state.isDemoMode && battery.any { it.art == DeviceArtKind.Case } && !caseCurrent,
                                 refreshing = refreshing,
                                 onRefresh = onRefresh,
                                 onQuickView = { showBattery = true },
+                                canRefresh = connected && !state.isDemoMode,
+                                store = listeningStore,
                             )
                         } else {
                             Spacer(Modifier.height(12.dp))
                         }
                     }
+                    DashboardTools(connected, Capability.LISTENING_MODE in state.capabilities, onDeviceControl)
                     if (connected) {
                         if (Capability.LISTENING_MODE in state.capabilities) {
                             DashboardListeningModes(state, onSelectMode)
@@ -295,6 +301,10 @@ internal fun DashboardContent(
             deviceName = state.deviceName,
             model = model,
             items = battery,
+            onHistory = {
+                showBattery = false
+                onDeviceControl(DashboardDeviceControl.History)
+            },
             onDismiss = { showBattery = false },
         )
     }
@@ -326,23 +336,32 @@ private fun DashboardLoadingSkeleton() {
 @Composable
 private fun DashboardTopBar(
     onAccount: () -> Unit,
-    onAppSettings: () -> Unit,
+    onSettings: () -> Unit,
+    onDevices: () -> Unit,
+    settingsLabel: String,
     accountInitials: String? = null,
 ) {
     val palette = LocalAndpopPalette.current
     val accountLabel = stringResource(R.string.andpop_account)
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.andpop_mark), null, Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
-        Text(
-            stringResource(R.string.app_name),
-            Modifier.weight(1f).padding(start = 4.dp),
-            color = palette.on,
-            style = AndpopType.titleSmall,
-        )
+        val devices = stringResource(R.string.devices_title)
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(18.dp))
+            .clickable(onClickLabel = devices, onClick = onDevices).semantics { contentDescription = devices },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Image(painterResource(R.drawable.andpop_mark), null, Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)))
+            Text(stringResource(R.string.app_name), Modifier.weight(1f, fill = false),
+                color = palette.on, style = AndpopType.titleSmall)
+            Icon(AndpopIcons.ChevronDown, null, Modifier.size(18.dp), tint = palette.on)
+        }
+        IconButton(onClick = onSettings) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(palette.s2), contentAlignment = Alignment.Center) {
+                Icon(AndpopIcons.Tune, settingsLabel, Modifier.size(22.dp), tint = palette.on)
+            }
+        }
         IconButton(
             onClick = onAccount,
             modifier = Modifier.semantics { contentDescription = accountLabel },
@@ -357,47 +376,51 @@ private fun DashboardTopBar(
                 }
             }
         }
-        IconButton(onClick = onAppSettings) {
-            Box(Modifier.size(40.dp).clip(CircleShape).background(palette.s2), contentAlignment = Alignment.Center) {
-                Icon(AndpopIcons.Tune, stringResource(R.string.settings), Modifier.size(22.dp), tint = palette.on)
-            }
-        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+internal fun compactModelName(model: AirPodsBase?): String? = when (model) {
+    is AirPodsPro2USBC -> stringResource(R.string.andpop_pro2_usb)
+    is AirPodsPro2Lightning -> stringResource(R.string.andpop_pro2_lightning)
+    else -> model?.name
+}
+
+@Composable
 private fun HeroCard(
     title: String,
     model: AirPodsBase?,
+    rename: (() -> Unit)?,
+    onDevices: () -> Unit,
     status: Triple<String, PillTone, Boolean>,
     content: @Composable () -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
-    val shape = RoundedCornerShape(28.dp)
-    val top = lerp(palette.s1, palette.pc, 0.48f)
-    Column(
-        Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.verticalGradient(0f to top, 0.7f to palette.s1))
-            .border(1.dp, palette.on.copy(alpha = 0.07f), shape)
-            .padding(start = 16.dp, end = 12.dp, top = 18.dp, bottom = 4.dp),
-    ) {
-        Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, Modifier.semantics { heading() }, color = palette.on, style = AndpopType.title)
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .then(if (rename != null) Modifier.clickable(onClick = rename) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(title, Modifier.weight(1f, fill = false).semantics { heading() },
+                    color = palette.on, style = AndpopType.title.copy(fontSize = 24.sp, letterSpacing = (-.8).sp), textAlign = TextAlign.Center)
+                if (rename != null) Icon(AndpopIcons.ChevronRight, null, Modifier.size(22.dp), tint = palette.on2)
+            }
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(onClickLabel = stringResource(R.string.devices_title), onClick = onDevices),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                val modelLabel = when (model) {
-                    is AirPodsPro2USBC -> stringResource(R.string.andpop_pro2_usb)
-                    is AirPodsPro2Lightning -> stringResource(R.string.andpop_pro2_lightning)
-                    else -> model?.name
-                }
-                if (!modelLabel.isNullOrBlank()) {
-                    Text(modelLabel, color = palette.on2, style = AndpopType.bodySmall)
-                }
                 StatusPill(status.first, status.second, pulsing = status.third)
+                val modelLabel = compactModelName(model)
+                if (!modelLabel.isNullOrBlank()) {
+                    Text(modelLabel, color = palette.on, style = AndpopType.caption)
+                }
             }
         }
         content()

@@ -4,12 +4,26 @@ package me.kavishdevar.librepods.presentation.screens
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import me.kavishdevar.librepods.presentation.theme.LocalLandscape
+import me.kavishdevar.librepods.presentation.theme.Scene
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -118,7 +132,10 @@ internal fun dashboardBattery(
             add(right.tile(DeviceArtKind.Right, R.string.andpop_right))
         }
     }
-    if (!headphones && (connected || state.caseBattery.deviceAddress != null || caseReading != null)) {
+    if (!headphones && state.isDemoMode && connected && caseReading == null) {
+        val sample = state.battery.firstOrNull { it.component == BatteryComponent.CASE }
+        add(sample.tile(DeviceArtKind.Case, R.string.andpop_case))
+    } else if (!headphones && (connected || state.caseBattery.deviceAddress != null || caseReading != null)) {
         add(
             DashboardBattery(
                 art = DeviceArtKind.Case,
@@ -149,8 +166,15 @@ internal fun BatterySection(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onQuickView: () -> Unit,
+    canRefresh: Boolean = true,
+    store: ListeningStore? = null,
 ) {
     val palette = LocalAndpopPalette.current
+    var localChoice by rememberSaveable(model?.name, items.size) { mutableStateOf<DeviceArtKind?>(null) }
+    val inspected = if (store == null) localChoice else store.inspected
+    fun inspect(choice: DeviceArtKind?) {
+        if (store == null) localChoice = choice else store.inspected = choice
+    }
     Column(Modifier.fillMaxWidth()) {
         if (items.all { it.level == null }) {
             Text(
@@ -162,56 +186,83 @@ internal fun BatterySection(
                 textAlign = TextAlign.Center,
             )
         } else BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            val sideBySide = maxWidth >= 288.dp && LocalDensity.current.fontScale <= 1.25f && items.size > 1
-            val headphones = items.singleOrNull()?.takeIf { it.art == DeviceArtKind.Headphones }
-            if (headphones != null) {
-                HeadphonesCell(headphones)
-            } else if (sideBySide) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    items.forEachIndexed { index, item ->
-                        if (index > 0) {
-                            Box(Modifier.width(1.dp).height(72.dp).background(palette.on.copy(alpha = 0.12f)))
+            val compact = maxWidth >= 276.dp && LocalDensity.current.fontScale <= 1.25f
+            val height = LocalConfiguration.current.screenHeightDp
+            val compactArt = height <= 730 || LocalDensity.current.fontScale >= 1.4f
+            val details = stringResource(R.string.andpop_battery_details)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Crossfade(
+                    targetState = inspected,
+                    modifier = Modifier.fillMaxWidth().height(if (compactArt) 116.dp else if (height <= 850) 144.dp else 166.dp)
+                        .clickable(role = Role.Button, onClick = onQuickView)
+                        .semantics { contentDescription = details },
+                    animationSpec = tween(220),
+                    label = "Inspect battery",
+                ) { choice ->
+                    val single = items.firstOrNull { it.art == choice }
+                    val art = if (single != null) listOf(single) else items.filter {
+                        it.art != DeviceArtKind.Case || items.size == 1
+                    }
+                    Row(Modifier.fillMaxWidth().fillMaxHeight(),
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        art.forEachIndexed { index, item ->
+                            val tilt = if (art.size == 1) 0f else if (index == 0) -12f else 12f
+                            val artHeight = if (compactArt) 101.dp else if (height <= 850) 115.dp else 133.dp
+                            BatteryArtwork(item, model, Modifier.width(if (art.size == 1) 166.dp else 126.dp)
+                                .height(artHeight).rotate(tilt))
                         }
-                        BatteryCell(item, model, Modifier.weight(1f))
                     }
                 }
-            } else {
-                Column(Modifier.fillMaxWidth()) {
-                    items.forEach { BatteryRow(it, model, Modifier.padding(vertical = 4.dp)) }
+                fun select(item: DashboardBattery) {
+                    if (items.size == 1) onQuickView()
+                    else inspect(item.art.takeUnless { it == inspected })
+                }
+                if (compact) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.forEach { item ->
+                            BatteryCell(item, item.art == inspected, Modifier.weight(1f).fillMaxHeight()) { select(item) }
+                        }
+                    }
+                } else {
+                    items.forEach { item ->
+                        BatteryCell(item, item.art == inspected, Modifier.fillMaxWidth()) { select(item) }
+                    }
                 }
             }
         }
 
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(1.dp).background(palette.on.copy(alpha = 0.08f)))
-        Row(
-            Modifier.fillMaxWidth().padding(top = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Spin only while a refresh is running so the dashboard stays idle otherwise.
-            val angle = if (refreshing) {
-                val spin = rememberInfiniteTransition(label = "Battery refresh")
-                spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "Refresh angle").value
-            } else {
-                0f
+        val large = LocalDensity.current.fontScale >= 1.3f
+        val showBoth = inspected != null && items.size > 1 && !refreshing
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (canRefresh) {
+                val angle = if (refreshing) {
+                    val spin = rememberInfiniteTransition(label = "Battery refresh")
+                    spin.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "Refresh angle").value
+                } else 0f
+                IconButton(onClick = onRefresh, enabled = !refreshing) {
+                    Icon(AndpopIcons.Refresh, stringResource(R.string.andpop_refresh),
+                        Modifier.size(20.dp).rotate(angle), tint = palette.on)
+                }
             }
-            IconButton(onClick = onRefresh, enabled = !refreshing) {
-                Icon(
-                    AndpopIcons.Refresh, stringResource(R.string.andpop_refresh),
-                    Modifier.size(20.dp).rotate(angle),
-                    tint = palette.on2,
-                )
+            if (!canRefresh && (!showBoth || large)) Box(Modifier.weight(1f))
+            if (showBoth && !large) {
+                TextButton(onClick = { inspect(null) }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.tool_restore_buds), style = AndpopType.label)
+                }
             }
-            Text(
-                if (refreshing) stringResource(R.string.andpop_checking_battery) else "",
-                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                color = palette.on3,
-                style = AndpopType.caption,
-                maxLines = 1,
-            )
-            TextButton(onClick = onQuickView) {
-                Text(stringResource(R.string.andpop_battery_details), color = palette.pri, style = AndpopType.button)
-                Icon(AndpopIcons.ChevronRight, null, Modifier.size(18.dp), tint = palette.pri)
+            TextButton(onClick = onQuickView, modifier = if (showBoth && !large) Modifier.weight(1.6f) else Modifier) {
+                Text(stringResource(R.string.andpop_battery_details), color = palette.on, style = AndpopType.button)
+                Icon(AndpopIcons.ChevronRight, null, Modifier.size(18.dp), tint = palette.on)
             }
+        }
+        if (showBoth && large) {
+            TextButton(onClick = { inspect(null) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.tool_restore_buds), style = AndpopType.label)
+            }
+        }
+        if (refreshing) {
+            Text(stringResource(R.string.andpop_checking_battery), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = AndpopType.caption, color = palette.on2)
         }
 
         if (caseNeedsReading && !refreshing) {
@@ -221,33 +272,70 @@ internal fun BatterySection(
 }
 
 @Composable
-private fun BatteryCell(item: DashboardBattery, model: AirPodsBase?, modifier: Modifier) {
+internal fun Modifier.batteryGlass(selected: Boolean = false): Modifier {
     val palette = LocalAndpopPalette.current
-    Column(
-        modifier.padding(horizontal = 2.dp).heightIn(min = 132.dp).semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        BatteryArtwork(item, model, Modifier.height(76.dp).fillMaxWidth().padding(bottom = 6.dp))
-        BatteryValue(item)
-        Text(stringResource(item.label), color = palette.on2, style = AndpopType.caption, textAlign = TextAlign.Center)
-        Box(Modifier.heightIn(min = 24.dp).padding(top = 4.dp), contentAlignment = Alignment.Center) { BatteryDetail(item) }
-    }
+    val landscape = LocalLandscape.current
+    val floor = if (landscape?.scene == Scene.Photo || !palette.dark) .68f else .30f
+    val alpha = floor + (1f - floor) * (landscape?.opacity ?: .35f)
+    val shape = RoundedCornerShape(19.dp)
+    return clip(shape)
+        .background(if (selected) palette.pc else palette.s1.copy(alpha = alpha))
+        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = if (palette.dark) .08f else .24f), Color.Transparent)))
+        .border(if (selected) 2.dp else 1.dp, if (selected) palette.pri else palette.on.copy(alpha = .15f), shape)
 }
 
 @Composable
-private fun HeadphonesCell(item: DashboardBattery) {
+private fun BatteryCell(item: DashboardBattery, selected: Boolean, modifier: Modifier, select: () -> Unit) {
     val palette = LocalAndpopPalette.current
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MaxPhoto(Modifier.width(124.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BatteryValue(item, large = true)
-            Text(stringResource(item.label), color = palette.on2, style = AndpopType.caption)
-            BatteryDetail(item)
+    val large = LocalDensity.current.fontScale >= 1.3f
+    val ink = if (selected) palette.onPc else palette.on
+    val panel = modifier.heightIn(min = if (large) 76.dp else 88.dp)
+        .batteryGlass(selected)
+        .selectable(selected, role = Role.Button, onClick = select)
+        .padding(horizontal = 8.dp, vertical = 10.dp)
+    @Composable fun label() {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(stringResource(item.label), color = ink, style = AndpopType.label, textAlign = TextAlign.Center)
+            if (item.activelyCharging) {
+                Icon(AndpopIcons.Bolt, stringResource(R.string.andpop_charging), Modifier.size(15.dp), tint = palette.success)
+            }
+        }
+    }
+    @Composable fun level() {
+        val reading = item.level
+        if (reading != null && !item.lastSeen) {
+            val fraction by animateFloatAsState(reading / 100f, label = "Battery level")
+            val fill = when {
+                item.activelyCharging -> palette.success
+                item.low -> palette.warning
+                else -> palette.pri
+            }
+            Box(Modifier.fillMaxWidth(.78f).height(4.dp).clip(RoundedCornerShape(2.dp))
+                .background(ink.copy(alpha = .18f)).semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(reading.toFloat(), 0f..100f)
+                }) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0f, 1f)).background(fill))
+            }
+        }
+        if (!item.activelyCharging) item.detail?.let {
+            Text(stringResource(it), color = if (item.low) palette.warning else palette.on2,
+                style = AndpopType.tiny, textAlign = TextAlign.Center)
+        }
+    }
+    if (large) {
+        Column(panel, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { label() }
+                BatteryValue(item, compact = true)
+            }
+            level()
+        }
+    } else {
+        Column(panel, horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
+            label()
+            BatteryValue(item)
+            level()
         }
     }
 }
@@ -256,7 +344,7 @@ private fun HeadphonesCell(item: DashboardBattery) {
 @Composable
 private fun MaxPhoto(modifier: Modifier) {
     Box(
-        modifier.aspectRatio(330f / 315f).clip(RoundedCornerShape(22.dp)).background(Color(0xFFF3F5F6)),
+        modifier.aspectRatio(330f / 315f).clip(RoundedCornerShape(22.dp)).background(LocalAndpopPalette.current.s1),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.andpop_max_photo), null, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop)
@@ -265,10 +353,14 @@ private fun MaxPhoto(modifier: Modifier) {
 
 @Composable
 private fun BatteryArtwork(item: DashboardBattery, model: AirPodsBase?, modifier: Modifier) {
-    val art = batteryArtwork(model, item.art)
-    val dim = item.lastSeen || item.level == null
+    DevicePhoto(item.art, model, modifier, dim = item.lastSeen || item.level == null)
+}
+
+@Composable
+internal fun DevicePhoto(kind: DeviceArtKind, model: AirPodsBase?, modifier: Modifier, dim: Boolean = false) {
+    val art = batteryArtwork(model, kind)
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
-        if (item.art == DeviceArtKind.Headphones) {
+        if (kind == DeviceArtKind.Headphones) {
             MaxPhoto(Modifier.fillMaxHeight())
         } else if (art != 0) {
             Image(
@@ -278,35 +370,13 @@ private fun BatteryArtwork(item: DashboardBattery, model: AirPodsBase?, modifier
                 contentScale = ContentScale.Fit,
             )
         } else {
-            DeviceArt(item.art, Modifier.size(56.dp), LocalAndpopPalette.current.on2)
+            DeviceArt(kind, Modifier.fillMaxHeight().aspectRatio(1f), LocalAndpopPalette.current.on)
         }
     }
 }
 
 @Composable
-private fun BatteryRow(item: DashboardBattery, model: AirPodsBase?, modifier: Modifier = Modifier) {
-    val palette = LocalAndpopPalette.current
-    Row(
-        modifier.fillMaxWidth().heightIn(min = 60.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BatteryArtwork(item, model, Modifier.size(44.dp))
-        Text(
-            stringResource(if (item.art == DeviceArtKind.Case) R.string.andpop_case_full else item.label),
-            Modifier.weight(1f),
-            color = palette.on,
-            style = AndpopType.body,
-        )
-        Column(horizontalAlignment = Alignment.End) {
-            BatteryValue(item)
-            BatteryDetail(item)
-        }
-    }
-}
-
-@Composable
-private fun BatteryValue(item: DashboardBattery, large: Boolean = false) {
+private fun BatteryValue(item: DashboardBattery, compact: Boolean = false) {
     val palette = LocalAndpopPalette.current
     val ink = when {
         item.lastSeen || item.level == null -> palette.on3
@@ -318,27 +388,7 @@ private fun BatteryValue(item: DashboardBattery, large: Boolean = false) {
         item.estimated -> stringResource(R.string.andpop_estimated_value, item.level)
         else -> stringResource(R.string.andpop_battery_value, item.level)
     }
-    Text(value, color = ink, style = if (large) AndpopType.battery.copy(fontSize = AndpopType.battery.fontSize * 1.6f, lineHeight = AndpopType.battery.lineHeight * 1.6f) else AndpopType.battery)
-}
-
-@Composable
-private fun BatteryDetail(item: DashboardBattery) {
-    val palette = LocalAndpopPalette.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        val level = item.level
-        if (level != null && !item.lastSeen) {
-            BatteryGauge(level, item.activelyCharging, item.low)
-        }
-        if (!item.activelyCharging) {
-            item.detail?.let {
-                Text(
-                    stringResource(it),
-                    color = if (item.low) palette.warning else palette.on3,
-                    style = AndpopType.tiny,
-                )
-            }
-        }
-    }
+    Text(value, color = ink, style = if (compact) AndpopType.titleSmall.copy(fontSize = 18.sp) else AndpopType.battery)
 }
 
 /**
@@ -385,6 +435,7 @@ internal fun BatteryQuickView(
     deviceName: String,
     model: AirPodsBase?,
     items: List<DashboardBattery>,
+    onHistory: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
@@ -414,7 +465,7 @@ internal fun BatteryQuickView(
                 }
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(22.dp)).background(palette.s2),
+                    modifier = Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(palette.s2),
                 ) {
                     Icon(AndpopIcons.Close, stringResource(R.string.andpop_close_battery), Modifier.size(22.dp), tint = palette.on)
                 }
@@ -423,6 +474,10 @@ internal fun BatteryQuickView(
                 items.forEach { item -> row { shape -> SheetBatteryRow(item, model, shape) } }
             }
             InfoBanner(stringResource(R.string.andpop_battery_note))
+            if (onHistory != null) {
+                me.kavishdevar.librepods.presentation.components.AndpopTonalButton(
+                    stringResource(R.string.tool_battery_history), onHistory)
+            }
         }
     }
 }
@@ -470,7 +525,7 @@ private fun SheetBatteryRow(item: DashboardBattery, model: AirPodsBase?, shape: 
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            BatteryValue(item)
+            BatteryValue(item, compact = LocalDensity.current.fontScale >= 1.3f)
             if (item.level != null && !item.lastSeen) BatteryGauge(item.level, item.activelyCharging, item.low, 32.dp)
         }
     }
@@ -478,11 +533,12 @@ private fun SheetBatteryRow(item: DashboardBattery, model: AirPodsBase?, shape: 
 
 @DrawableRes
 private fun batteryArtwork(model: AirPodsBase?, kind: DeviceArtKind): Int {
+    // Other models use the existing scalable illustration instead of tiny placeholder PNGs.
     val usesPhoto = model is AirPodsPro2USBC || model is AirPodsPro2Lightning
     return when (kind) {
-        DeviceArtKind.Left -> if (usesPhoto) R.drawable.amber_pro_2_left else model?.leftBudsRes ?: 0
-        DeviceArtKind.Right -> if (usesPhoto) R.drawable.amber_pro_2_right else model?.rightBudsRes ?: 0
-        DeviceArtKind.Case -> if (usesPhoto) R.drawable.amber_pro_2_case else model?.caseRes ?: 0
+        DeviceArtKind.Left -> if (usesPhoto) R.drawable.amber_pro_2_left else 0
+        DeviceArtKind.Right -> if (usesPhoto) R.drawable.amber_pro_2_right else 0
+        DeviceArtKind.Case -> if (usesPhoto) R.drawable.amber_pro_2_case else 0
         DeviceArtKind.Headphones -> R.drawable.andpop_max_photo
         else -> 0
     }

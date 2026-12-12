@@ -60,8 +60,15 @@ class BLEManager(private val context: Context) {
         val isCaseCharging: Boolean = false,
         val lidOpen: Boolean = false,
         val color: String = "Unknown",
-        val connectionState: String = "Unknown"
-    )
+        val connectionState: String = "Unknown",
+        val observedAt: Long = android.os.SystemClock.elapsedRealtime(),
+    ) {
+        internal fun batteryChangedFrom(other: AirPodsStatus) =
+            leftBattery != other.leftBattery || rightBattery != other.rightBattery ||
+                caseBattery != other.caseBattery || caseBatteryEstimated != other.caseBatteryEstimated ||
+                isLeftCharging != other.isLeftCharging || isRightCharging != other.isRightCharging ||
+                isCaseCharging != other.isCaseCharging
+    }
 
     fun getMostRecentStatus(): AirPodsStatus? {
         return deviceStatusMap.values.maxByOrNull { it.lastSeen }
@@ -78,7 +85,7 @@ class BLEManager(private val context: Context) {
     }
 
     private var mBluetoothLeScanner: BluetoothLeScanner? = null
-    private var mScanCallback: ScanCallback? = null
+    @Volatile private var mScanCallback: ScanCallback? = null
     private var airPodsStatusListener: AirPodsStatusListener? = null
     private val deviceStatusMap = mutableMapOf<String, AirPodsStatus>()
     private val verifiedAddresses = mutableSetOf<String>()
@@ -86,6 +93,19 @@ class BLEManager(private val context: Context) {
     private var currentGlobalLidState: Boolean? = null
     private var lastBroadcastTime: Long = 0
     private val processedAddresses = mutableSetOf<String>()
+
+    // Only retain a reading for a verified proximity broadcast. Never infer individual bud locations.
+    internal data class Signal(val owner: String, val rssi: Int, val observedAt: Long) {
+        fun reading(requested: String, now: Long): Int? = rssi.takeIf {
+            requested.isNotBlank() && requested == owner && it in -127..0 && now - observedAt in 0L until 12_000L
+        }
+    }
+    @Volatile private var signal: Signal? = null
+
+    internal fun signalFor(owner: String): Int? {
+        if (owner != sharedPreferences.getString(PROXIMITY_OWNER_KEY, null)) return null
+        return signal?.reading(owner, android.os.SystemClock.elapsedRealtime())
+    }
 
     private var verifiedIdentity: Pair<String?, String?>? = null
 
@@ -134,6 +154,7 @@ class BLEManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun startScanning() {
+        stopScanning()
         try {
             Log.d(TAG, "Starting BLE scanner")
 
@@ -143,11 +164,6 @@ class BLEManager(private val context: Context) {
             if (btAdapter == null) {
                 Log.d(TAG, "No Bluetooth adapter available")
                 return
-            }
-
-            if (mBluetoothLeScanner != null && mScanCallback != null) {
-                mBluetoothLeScanner?.stopScan(mScanCallback)
-                mScanCallback = null
             }
 
             if (!btAdapter.isEnabled) {
@@ -180,11 +196,13 @@ class BLEManager(private val context: Context) {
 
             mScanCallback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
+                    if (mScanCallback !== this) return
                     processedAddresses.clear()
                     processScanResult(result)
                 }
 
                 override fun onBatchScanResults(results: List<ScanResult>) {
+                    if (mScanCallback !== this) return
                     processedAddresses.clear()
                     for (result in results.sortedByDescending { it.timestampNanos }) {
                         processScanResult(result)
@@ -192,6 +210,10 @@ class BLEManager(private val context: Context) {
                 }
 
                 override fun onScanFailed(errorCode: Int) {
+                    if (mScanCallback !== this) return
+                    mScanCallback = null
+                    cleanupHandler.removeCallbacks(cleanupRunnable)
+                    signal = null
                     Log.e(TAG, "BLE scan failed with error code: $errorCode")
                 }
             }
@@ -207,16 +229,16 @@ class BLEManager(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     fun stopScanning() {
-        try {
-            if (mBluetoothLeScanner != null && mScanCallback != null) {
-                Log.d(TAG, "Stopping BLE scanner")
-                mBluetoothLeScanner?.stopScan(mScanCallback)
-                mScanCallback = null
+        val previous = mScanCallback
+        mScanCallback = null
+        signal = null
+        cleanupHandler.removeCallbacks(cleanupRunnable)
+        if (previous != null) {
+            try {
+                mBluetoothLeScanner?.stopScan(previous)
+            } catch (e: Exception) {
+                Log.e(TAG, "Error stopping BLE scanner", e)
             }
-
-            cleanupHandler.removeCallbacks(cleanupRunnable)
-        } catch (t: Throwable) {
-            Log.e(TAG, "Error stopping BLE scanner", t)
         }
     }
 
@@ -250,6 +272,10 @@ class BLEManager(private val context: Context) {
     private fun processScanResult(result: ScanResult) {
         try {
             val scanRecord = result.scanRecord ?: return
+            val observed = result.timestampNanos / 1_000_000L
+            val now = android.os.SystemClock.elapsedRealtime()
+            // A batched callback may arrive long after the packet was received.
+            if (now - observed !in 0L until 12_000L) return
             val address = result.device.address
 
             if (processedAddresses.contains(address)) {
@@ -265,7 +291,11 @@ class BLEManager(private val context: Context) {
             if (identity != verifiedIdentity) {
                 verifiedIdentity = identity
                 verifiedAddresses.clear()
+                deviceStatusMap.clear()
+                currentGlobalLidState = null
+                signal = null
             }
+            if (observed < (deviceStatusMap[address]?.observedAt ?: 0L)) return
 
             if (!verifiedAddresses.contains(address)) {
                 val irk = decodeProximityKey(identity.second)
@@ -285,8 +315,14 @@ class BLEManager(private val context: Context) {
                 parseProximityMessageWithDecryption(address, manufacturerData, decryptedData)
             } else {
                 parseProximityMessage(address, manufacturerData)
-            }.copy(proximityOwner = identity.first)
+            }.copy(proximityOwner = identity.first, observedAt = observed)
 
+            identity.first?.let { owner ->
+                val candidate = Signal(owner, result.rssi, observed)
+                if (candidate.reading(owner, now) != null && observed >= (signal?.observedAt ?: 0L)) {
+                    signal = candidate
+                }
+            }
             val previousStatus = deviceStatusMap[address]
             deviceStatusMap[address] = parsedStatus
 
@@ -326,9 +362,7 @@ class BLEManager(private val context: Context) {
                         Log.d(TAG, "Ear state changed - Left: ${parsedStatus.isLeftInEar}, Right: ${parsedStatus.isRightInEar}")
                     }
 
-                    if (parsedStatus.leftBattery != previousStatus.leftBattery ||
-                        parsedStatus.rightBattery != previousStatus.rightBattery ||
-                        parsedStatus.caseBattery != previousStatus.caseBattery) {
+                    if (parsedStatus.batteryChangedFrom(previousStatus)) {
                         listener.onBatteryChanged(parsedStatus)
                         Log.d(TAG, "Battery changed - Left: ${parsedStatus.leftBattery}, Right: ${parsedStatus.rightBattery}, Case: ${parsedStatus.caseBattery}")
                     }
@@ -395,11 +429,10 @@ class BLEManager(private val context: Context) {
     }
 
     private fun cleanupStaleDevices() {
-        val now = System.currentTimeMillis()
-        val staleCutoff = now - STALE_DEVICE_TIMEOUT_MS
+        val staleCutoff = android.os.SystemClock.elapsedRealtime() - STALE_DEVICE_TIMEOUT_MS
         val hadDevices = deviceStatusMap.isNotEmpty()
 
-        val staleDevices = deviceStatusMap.filter { it.value.lastSeen < staleCutoff }
+        val staleDevices = deviceStatusMap.filter { it.value.observedAt < staleCutoff }
 
         for (device in staleDevices) {
             deviceStatusMap.remove(device.key)

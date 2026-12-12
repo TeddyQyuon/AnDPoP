@@ -82,7 +82,7 @@ fun RenameScreen(viewModel: AirPodsViewModel, onSaved: () -> Unit = {}) {
 
     fun save() {
         if (!canSaveAirPodsName(draft, current)) return
-        viewModel.setName(draft.trim().ifBlank { draft })
+        if (!viewModel.setName(draft.trim())) return
         Toast.makeText(context, savedText, Toast.LENGTH_SHORT).show()
         onSaved()
     }

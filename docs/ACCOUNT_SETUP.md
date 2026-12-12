@@ -1,6 +1,6 @@
 # AnDPoP account setup
 
-AnDPoP connects to its Supabase project automatically on a fresh install. Choose **Create an account** to test email sign-up with a project team email, or **Continue as guest** to use AirPods battery and controls. The bundled project uses Supabase’s default email service for personal testing. Google and Apple are hidden for the bundled project until those providers are configured and enabled in the app. Existing installations keep any project they previously configured.
+AnDPoP connects to its Supabase project automatically on a fresh install. Choose **Create an account** to test email sign-up with a project team email, or **Continue as guest** to use AirPods battery and controls. The bundled project uses Supabase’s default email service for personal testing. Google and Apple are hidden for the bundled project until those providers are configured and enabled in the app. Existing installations migrate from the retired bundled project the next time they open the app. Account registrations and sessions are specific to their original Supabase project. Create your account in the new project if you used the old one. AnDPoP keeps settings for separately configured projects.
 
 ## Connect a different project
 

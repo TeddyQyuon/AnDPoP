@@ -130,10 +130,9 @@ private fun OnboardingContent(
 
     BackHandler(enabled = state.canScrollBackward, onBack = goBack)
 
+    me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.bg),
+        modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

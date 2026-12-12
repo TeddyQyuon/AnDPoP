@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
             }
             var appearance by remember { mutableStateOf(loadAppearance()) }
             fun loadTint() = AndpopTint.saved(
-                settings.getString(ANDPOP_PALETTE_KEY, null) ?: settings.getString(LEGACY_DARK_TINT_KEY, null),
+                settings.getString(ANDPOP_PALETTE_KEY, null) ?: settings.getString(LEGACY_DARK_TINT_KEY, AndpopTint.Wallpaper.name),
             )
             var tint by remember { mutableStateOf(loadTint()) }
             DisposableEffect(settings) {

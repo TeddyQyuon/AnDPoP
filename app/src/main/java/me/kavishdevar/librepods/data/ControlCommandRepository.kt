@@ -35,9 +35,7 @@ class ControlCommandRepository(
     fun setValue(
         id: ControlCommandIdentifiers,
         value: ByteArray
-    ) {
-        aacpManager.sendControlCommand(id.value, value)
-    }
+    ): Boolean = aacpManager.sendControlCommand(id.value, value)
 
 
     fun observe(

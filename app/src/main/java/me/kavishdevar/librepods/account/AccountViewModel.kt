@@ -19,9 +19,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.R
 
+private const val previousDefaultUrl = "https://btfbwwnbkarlpcqmkzzb.supabase.co"
+
 private val defaultAuthProject = AuthProject(
-    url = "https://btfbwwnbkarlpcqmkzzb.supabase.co",
-    key = "sb_publishable_s3GqJUDO5e_3PAC_aqytLg_tSdk5tSr",
+    url = "https://zxhcibfthyokslvookhj.supabase.co",
+    key = "sb_publishable_1dkyibftCnwY4jYS4KG1ng_dAWNrFNB",
 )
 
 internal enum class AccountPage { Profile, Login, SignUp, Forgot, Reset, Project }
@@ -66,13 +68,16 @@ internal class AccountViewModel(application: Application) : AndroidViewModel(app
                 message(str(R.string.andpop_account_msg_corrupt))
                 AccountMemory()
             }
-            // Keep existing custom projects and their stored sessions.
-            memory = if (restored.project == null) restored.copy(project = defaultAuthProject) else restored
-            val signed = restored.session
-            if (restored.recovering && signed != null && !signed.expiresSoon(now())) {
+            memory = restored.withDefaultProject(defaultAuthProject, previousDefaultUrl)
+            if (restored.project?.url == previousDefaultUrl) {
+                save(memory)
+                if (restored.session != null) message(str(R.string.andpop_account_project_replaced))
+            }
+            val signed = memory.session
+            if (memory.recovering && signed != null && !signed.expiresSoon(now())) {
                 mutableState.update { it.copy(open = true, page = AccountPage.Reset) }
             } else {
-                if (restored.recovering) save(memory.copy(session = null, recovering = false))
+                if (memory.recovering) save(memory.copy(session = null, recovering = false))
                 val user = memory.session
                 val project = memory.project
                 if (project != null && user != null) {
@@ -373,6 +378,10 @@ internal class AccountViewModel(application: Application) : AndroidViewModel(app
     private fun now() = System.currentTimeMillis()
 
     private fun errorText(error: AuthFailure) = when {
+        error.code == "email_address_not_authorized" ->
+            str(R.string.andpop_account_err_email_delivery)
+        error.code == "signup_disabled" -> str(R.string.andpop_account_err_signup_disabled)
+        error.code == "email_provider_disabled" -> str(R.string.andpop_account_err_email_disabled)
         error.status == 429 -> str(R.string.andpop_account_err_rate)
         error.code == "email_not_confirmed" -> str(R.string.andpop_account_err_confirm)
         error.code == "weak_password" -> str(R.string.andpop_account_err_weak_pw)

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -70,6 +74,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,7 +92,7 @@ internal fun AndpopSectionHeader(text: String, modifier: Modifier = Modifier, tr
         modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 22.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, Modifier.weight(1f).semantics { heading() }, color = palette.on2, style = AndpopType.section)
+        Text(text, Modifier.weight(1f).semantics { heading() }, color = palette.on, style = AndpopType.titleSmall)
         trailing?.invoke(this)
     }
 }
@@ -164,20 +170,21 @@ internal fun AndpopRow(
 ) {
     val palette = LocalAndpopPalette.current
     val large = LocalDensity.current.fontScale >= 1.6f
+    val stackValue = large || value.orEmpty().length > 14
     val tap = if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1).then(tap)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f)).then(tap)
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        RowLeading(icon, iconChip)
+        if (!large) RowLeading(icon, iconChip)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = palette.on, style = AndpopType.body)
             if (!supporting.isNullOrBlank()) Text(supporting, color = palette.on2, style = AndpopType.supporting)
-            if (large && !value.isNullOrBlank()) Text(value, color = palette.on2, style = AndpopType.supporting)
+            if (stackValue && !value.isNullOrBlank()) Text(value, color = palette.on2, style = AndpopType.supporting)
         }
-        if (!large && !value.isNullOrBlank()) {
+        if (!stackValue && !value.isNullOrBlank()) {
             Text(
                 value, Modifier.widthIn(max = 180.dp), color = palette.on2, style = AndpopType.value,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -204,19 +211,21 @@ internal fun AndpopSwitchRow(
     enabled: Boolean = true,
 ) {
     val palette = LocalAndpopPalette.current
+    val large = LocalDensity.current.fontScale >= 1.6f
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        RowLeading(icon, iconChip)
+        if (!large) RowLeading(icon, iconChip)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = palette.on, style = AndpopType.body)
             if (!supporting.isNullOrBlank()) Text(supporting, color = palette.on2, style = AndpopType.supporting)
+            if (large) AndpopSwitch(checked, enabled)
         }
-        AndpopSwitch(checked, enabled)
+        if (!large) AndpopSwitch(checked, enabled)
     }
 }
 
@@ -364,13 +373,15 @@ internal fun AndpopDetailPage(
     scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalAndpopPalette.current
-    Column(
-        modifier.fillMaxSize().background(palette.bg).verticalScroll(scrollState).padding(horizontal = 16.dp),
-    ) {
-        AndpopPageHeader(title, subtitle)
-        content()
-        Spacer(Modifier.height(32.dp))
+    Box(modifier.fillMaxSize()) {
+        me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
+        Column(
+            Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(scrollState).padding(horizontal = 16.dp),
+        ) {
+            AndpopPageHeader(title, subtitle)
+            content()
+            Spacer(Modifier.height(32.dp))
+        }
     }
 }
 
@@ -499,7 +510,7 @@ internal fun AndpopRadioRow(
 ) {
     val palette = LocalAndpopPalette.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -535,7 +546,7 @@ internal fun AndpopCheckboxRow(
 ) {
     val palette = LocalAndpopPalette.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1)
+        modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = { onClick() })
             .alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -566,6 +577,14 @@ internal fun AndpopSegmentedRow(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalAndpopPalette.current
+    if (LocalDensity.current.fontScale >= 1.4f) {
+        AndpopGroup(modifier.selectableGroup()) {
+            options.forEachIndexed { index, label ->
+                row { shape -> AndpopRadioRow(shape, label, selectedIndex == index, { onSelect(index) }) }
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).border(BorderStroke(1.dp, palette.line2), shape).selectableGroup(),
@@ -598,6 +617,44 @@ internal fun AndpopSegmentedRow(
     }
 }
 
+// Size the thumb itself. Outer padding leaves the slider semantics at 44 dp.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AndpopSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val palette = LocalAndpopPalette.current
+    val interactions = remember { MutableInteractionSource() }
+    val colors = SliderDefaults.colors(
+        thumbColor = palette.pri,
+        activeTrackColor = palette.pri,
+        inactiveTrackColor = palette.s3,
+    )
+    Slider(
+        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        valueRange = valueRange,
+        steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactions,
+        thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = interactions, colors = colors,
+                enabled = enabled, thumbSize = DpSize(4.dp, 48.dp),
+            )
+        },
+        track = { state -> SliderDefaults.Track(sliderState = state, enabled = enabled, colors = colors) },
+    )
+}
+
 /** Shared slider row inside an [AndpopGroup] or [AndpopCard] with value readout and end labels. */
 @Composable
 internal fun AndpopSliderRow(
@@ -618,7 +675,7 @@ internal fun AndpopSliderRow(
     val palette = LocalAndpopPalette.current
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = palette.on, style = AndpopType.body)
+            Text(title, Modifier.weight(1f), color = palette.on, style = AndpopType.body)
             Text(valueText, color = palette.pri, style = AndpopType.section)
         }
         Row(
@@ -627,19 +684,17 @@ internal fun AndpopSliderRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (startIcon != null) Icon(startIcon, null, Modifier.size(20.dp), tint = palette.on2)
-            Slider(
-                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            AndpopSlider(
+                value = value,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 valueRange = valueRange,
                 steps = steps,
                 enabled = enabled,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.pri,
-                    activeTrackColor = palette.pri,
-                    inactiveTrackColor = palette.s3,
-                ),
+                modifier = Modifier.weight(1f).semantics {
+                    contentDescription = title
+                    stateDescription = valueText
+                },
             )
             if (endIcon != null) Icon(endIcon, null, Modifier.size(20.dp), tint = palette.on2)
         }

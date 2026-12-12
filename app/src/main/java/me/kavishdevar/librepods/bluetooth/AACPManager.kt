@@ -176,10 +176,9 @@ class AACPManager {
         )
     }
 
-    var controlCommandStatusList: MutableList<ControlCommandStatus> =
-        mutableListOf<ControlCommandStatus>()
-    var controlCommandListeners: MutableMap<ControlCommandIdentifiers, MutableList<ControlCommandListener>> =
-        mutableMapOf()
+    val controlCommandStatusList = java.util.concurrent.CopyOnWriteArrayList<ControlCommandStatus>()
+    private val controlCommandListeners =
+        java.util.concurrent.ConcurrentHashMap<ControlCommandIdentifiers, java.util.concurrent.CopyOnWriteArrayList<ControlCommandListener>>()
 
     var owns: Boolean = false
         private set
@@ -202,10 +201,10 @@ class AACPManager {
     var eqOnMedia: Boolean = false
         private set
 
-    var customEq: CustomEq = CustomEq(state = 1, low = 50, mid = 50, high = 50)
+    @Volatile var customEq: CustomEq = CustomEq(state = 1, low = 50, mid = 50, high = 50)
         private set
 
-    var customEqCallback: ((CustomEq) -> Unit)? = null
+    @Volatile var customEqCallback: ((CustomEq) -> Unit)? = null
 
     fun getControlCommandStatus(identifier: ControlCommandIdentifiers): ControlCommandStatus? {
         return controlCommandStatusList.find { it.identifier == identifier }
@@ -214,14 +213,15 @@ class AACPManager {
     private fun setControlCommandStatusValue(
         identifier: ControlCommandIdentifiers, value: ByteArray
     ) {
-        val existingStatus = getControlCommandStatus(identifier)
-        if (existingStatus?.value.contentEquals(value)) {
-            controlCommandStatusList.remove(existingStatus)
+        synchronized(controlCommandStatusList) {
+            val index = controlCommandStatusList.indexOfFirst { it.identifier == identifier }
+            val status = ControlCommandStatus(identifier, value)
+            if (index == -1) controlCommandStatusList.add(status)
+            else controlCommandStatusList[index] = status
         }
         controlCommandListeners[identifier]?.forEach { listener ->
             listener.onControlCommandReceived(ControlCommand(identifier.value, value))
         }
-        controlCommandStatusList.add(ControlCommandStatus(identifier, value))
 
         if (identifier == ControlCommandIdentifiers.OWNS_CONNECTION) {
             owns = value.isNotEmpty() && value[0] == 0x01.toByte()
@@ -248,18 +248,19 @@ class AACPManager {
         fun onCapabilitiesReceived(capabilities: List<Capability>)
     }
 
-    fun parseStemPressResponse(data: ByteArray): Pair<StemPressType, StemPressBudType> {
+    /** Returns null for a malformed packet or a press type this app doesn't know yet. */
+    fun parseStemPressResponse(data: ByteArray): Pair<StemPressType, StemPressBudType>? {
         Log.d(TAG, "Parsing Stem Press Response: ${data.joinToString(" ") { "%02X".format(it) }}")
-        if (data.size != 8) {
-            throw IllegalArgumentException("Data array too short to parse Stem Press Response")
-        }
-        if (data[4] != Opcodes.STEM_PRESS) {
-            throw IllegalArgumentException("Data array does not start with STEM_PRESS opcode")
+        if (data.size != 8 || data[4] != Opcodes.STEM_PRESS) {
+            Log.w(TAG, "Ignoring malformed stem press packet (${data.size} bytes)")
+            return null
         }
         val type = StemPressType.fromByte(data[6])
-            ?: throw IllegalArgumentException("Unknown Stem Press Type: ${data[5]}")
         val bud = StemPressBudType.fromByte(data[7])
-            ?: throw IllegalArgumentException("Unknown Stem Press Bud Type: ${data[6]}")
+        if (type == null || bud == null) {
+            Log.w(TAG, "Ignoring unknown stem press: type ${data[6]}, bud ${data[7]}")
+            return null
+        }
         return Pair(type, bud)
     }
 
@@ -270,7 +271,8 @@ class AACPManager {
     fun registerControlCommandListener(
         identifier: ControlCommandIdentifiers, callback: ControlCommandListener
     ) {
-        controlCommandListeners.getOrPut(identifier) { mutableListOf() }.add(callback)
+        controlCommandListeners.computeIfAbsent(identifier) { java.util.concurrent.CopyOnWriteArrayList() }
+            .addIfAbsent(callback)
     }
 
     fun unregisterControlCommandListener(
@@ -306,67 +308,42 @@ class AACPManager {
         return sendPacket(createDataPacket(data))
     }
 
-    fun sendControlCommand(identifier: Byte, value: ByteArray): Boolean {
-        val controlPacket = createControlCommandPacket(identifier, value)
-        setControlCommandStatusValue(
-            ControlCommandIdentifiers.fromByte(identifier) ?: return false, value
-        )
-        return sendDataPacket(controlPacket)
-    }
+    fun sendControlCommand(identifier: Byte, value: ByteArray): Boolean =
+        sendDataPacket(createControlCommandPacket(identifier, value))
 
-    @OptIn(ExperimentalStdlibApi::class)
-    fun sendControlCommand(identifier: Byte, value: Byte): Boolean {
-        val controlPacket = createControlCommandPacket(identifier, byteArrayOf(value))
-        setControlCommandStatusValue(
-            ControlCommandIdentifiers.fromByte(identifier) ?: return false, byteArrayOf(value)
-        )
-        return sendDataPacket(controlPacket)
-    }
+    fun sendControlCommand(identifier: Byte, value: Byte): Boolean =
+        sendControlCommand(identifier, byteArrayOf(value))
 
-    fun sendControlCommand(identifier: Byte, value: Boolean): Boolean {
-        val controlPacket = createControlCommandPacket(
-            identifier, if (value) byteArrayOf(0x01) else byteArrayOf(0x02)
-        )
-        setControlCommandStatusValue(
-            ControlCommandIdentifiers.fromByte(identifier) ?: return false,
-            if (value) byteArrayOf(0x01) else byteArrayOf(0x02)
-        )
-        return sendDataPacket(controlPacket)
-    }
+    fun sendControlCommand(identifier: Byte, value: Boolean): Boolean =
+        sendControlCommand(identifier, if (value) 1 else 2)
 
-    fun sendControlCommand(identifier: Byte, value: Int): Boolean {
-        val controlPacket = createControlCommandPacket(identifier, byteArrayOf(value.toByte()))
-        setControlCommandStatusValue(
-            ControlCommandIdentifiers.fromByte(identifier) ?: return false,
-            byteArrayOf(value.toByte())
-        )
-        return sendDataPacket(controlPacket)
-    }
+    fun sendControlCommand(identifier: Byte, value: Int): Boolean =
+        sendControlCommand(identifier, value.toByte())
 
     fun parseProximityKeysResponse(data: ByteArray): Map<ProximityKeyType, ByteArray> {
         Log.d(
             TAG, "Parsing Proximity Keys Response: ${data.joinToString(" ") { "%02X".format(it) }}"
         )
-        if (data.size < 4) {
-            throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
+        if (data.size < 7 || data[4] != Opcodes.PROXIMITY_KEYS_RSP) {
+            Log.w(TAG, "Ignoring malformed proximity keys packet (${data.size} bytes)")
+            return emptyMap()
         }
-        if (data[4] != Opcodes.PROXIMITY_KEYS_RSP) {
-            throw IllegalArgumentException("Data array does not start with PROXIMITY_KEYS_RSP opcode")
-        }
-        val keyCount = data[6].toInt()
+        val keyCount = data[6].toInt() and 0xFF
         val keys = mutableMapOf<ProximityKeyType, ByteArray>()
         var offset = 7
         for (i in 0 until keyCount) {
             Log.d(TAG, "Parsing Proximity Key $i")
             if (offset + 3 >= data.size) {
-                throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
+                Log.w(TAG, "Proximity keys packet ends early; ignoring it")
+                return emptyMap()
             }
             val keyType = data[offset]
             val keyLength = data[offset + 2].toInt()
             Log.d(TAG, "Key Type: ${keyType.toString(16)}, Key Length: $keyLength")
             offset += 4
-            if (offset + keyLength > data.size) {
-                throw IllegalArgumentException("Data array too short to parse Proximity Keys Response")
+            if (keyLength < 0 || offset + keyLength > data.size) {
+                Log.w(TAG, "Proximity key is longer than the packet; ignoring it")
+                return emptyMap()
             }
             val key = ByteArray(keyLength)
             System.arraycopy(data, offset, key, 0, keyLength)
@@ -456,18 +433,6 @@ class AACPManager {
 
                 val controlCommandIdentifier =
                     ControlCommandIdentifiers.fromByte(controlCommand.identifier)
-                if (controlCommandIdentifier != null) {
-                    controlCommandListeners[controlCommandIdentifier]?.forEach { listener ->
-                        Log.d(TAG, "calling listener for ${controlCommandIdentifier.name}")
-                        listener.onControlCommandReceived(controlCommand)
-                    }
-                } else {
-                    Log.w(
-                        TAG,
-                        "Unknown control command identifier: ${controlCommand.identifier.toHexString()}"
-                    )
-                }
-
                 if (controlCommandIdentifier == ControlCommandIdentifiers.OWNS_CONNECTION) {
                     callback?.onOwnershipChangeReceived(owns)
                 }
@@ -515,12 +480,22 @@ class AACPManager {
             }
 
             Opcodes.CONNECTED_DEVICES -> {
+                val devices = try {
+                    parseConnectedDevicesResponse(packet)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Ignoring malformed connected devices packet: ${e.message}")
+                    return
+                }
                 oldConnectedDevices = connectedDevices
-                connectedDevices = parseConnectedDevicesResponse(packet)
+                connectedDevices = devices
                 callback?.onConnectedDevicesReceived(connectedDevices)
             }
 
             Opcodes.SMART_ROUTING_RESP -> {
+                if (packet.size < 12) {
+                    Log.w(TAG, "Ignoring short smart routing packet (${packet.size} bytes)")
+                    return
+                }
                 val packetString = packet.decodeToString()
                 val sender =
                     packet.sliceArray(6..11).reversedArray().joinToString(":") { "%02X".format(it) }
@@ -598,6 +573,10 @@ class AACPManager {
             Opcodes.INFORMATION -> {
                 Log.d(TAG, "Parsing Information Packet")
                 val information = parseInformationPacket(packet)
+                if (information == null) {
+                    Log.w(TAG, "Ignoring information packet without a name or model number")
+                    return
+                }
                 callback?.onDeviceInformationReceived(information)
             }
 
@@ -1141,34 +1120,26 @@ class AACPManager {
         try {
             Log.d(TAG, "Sending packet: ${packet.joinToString(" ") { "%02X".format(it) }}")
 
-            if (packet[4] == Opcodes.CONTROL_COMMAND) {
-                val controlCommand = try {
+            val command = if (packet[4] == Opcodes.CONTROL_COMMAND) {
+                try {
                     ControlCommand.fromByteArray(packet)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Invalid control command: ${e.message}")
+                } catch (_: IllegalArgumentException) {
                     callback?.onUnknownPacketReceived(packet)
                     return false
                 }
-                Log.d(
-                    TAG, "Control command: ${controlCommand.identifier.toHexString()} - ${
-                    controlCommand.value.joinToString(" ") { "%02X".format(it) }
-                }")
-                setControlCommandStatusValue(
-                    ControlCommandIdentifiers.fromByte(controlCommand.identifier) ?: return false,
-                    controlCommand.value
-                )
-            }
-
+            } else null
+            val identifier = command?.let { ControlCommandIdentifiers.fromByte(it.identifier) ?: return false }
             val socket = BluetoothConnectionManager.aacpSocket ?: return false
-
-            if (socket.isConnected) {
-                socket.outputStream?.write(packet)
-                socket.outputStream?.flush()
-                return true
-            } else {
-                Log.d(TAG, "Can't send packet: Socket not initialized or connected")
-                return false
+            if (!socket.isConnected) return false
+            val stream = socket.outputStream ?: return false
+            stream.write(packet)
+            stream.flush()
+            if (BluetoothConnectionManager.aacpSocket !== socket || !socket.isConnected) return false
+            // A local write is provisional. Subsequent device notifications remain authoritative.
+            if (command != null && identifier != null) {
+                setControlCommandStatusValue(identifier, command.value)
             }
+            return true
         } catch (e: Exception) {
             Log.e(TAG, "Error sending packet: ${e.message}")
             return false
@@ -1226,13 +1197,13 @@ class AACPManager {
             TAG,
             "Parsing Connected Devices Response: ${data.joinToString(" ") { "%02X".format(it) }}"
         )
-        if (data.size < 8) {
+        if (data.size < 9) {
             throw IllegalArgumentException("Data array too short to parse Connected Devices Response")
         }
         if (data[4] != Opcodes.CONNECTED_DEVICES) {
             throw IllegalArgumentException("Data array does not start with CONNECTED_DEVICES opcode")
         }
-        val deviceCount = data[8].toInt()
+        val deviceCount = data[8].toInt() and 0xFF
         val devices = mutableListOf<ConnectedDevice>()
 
         var offset = 9
@@ -1271,15 +1242,18 @@ class AACPManager {
 
     fun disconnected() {
         Log.d(TAG, "Disconnected, clearing state")
-        controlCommandStatusList.clear()
-        controlCommandListeners.clear()
+        // The service outlives one Bluetooth session. Observers detach with the ViewModel.
+        synchronized(controlCommandStatusList) { controlCommandStatusList.clear() }
+        customEq = CustomEq(1, 50, 50, 50)
         owns = false
         oldConnectedDevices = listOf()
         connectedDevices = listOf()
         audioSource = null
     }
 
-    fun parseInformationPacket(packet: ByteArray): AirPodsInformation {
+    /** Returns null when the packet holds no name or model number, so stored values aren't wiped. */
+    fun parseInformationPacket(packet: ByteArray): AirPodsInformation? {
+        if (packet.size <= 6) return null
         val data = packet.sliceArray(6 until packet.size)
 
         var index = 0
@@ -1297,7 +1271,8 @@ class AACPManager {
             strings.add(str)
         }
 
-        strings.removeAt(0) // I'm too lazy to adjust, just removing the first empty string
+        if (strings.isNotEmpty()) strings.removeAt(0) // the first string isn't one of the fields below
+        if (strings.getOrNull(0).isNullOrBlank() && strings.getOrNull(1).isNullOrBlank()) return null
 
         return AirPodsInformation(
             name = strings.getOrNull(0) ?: "",
@@ -1319,20 +1294,17 @@ class AACPManager {
     }
 
     fun parseCustomEqPacket(packet: ByteArray): CustomEq {
+        if (packet.size < 13) return customEq
         val data = packet.sliceArray(6 until packet.size)
-
-        if (data.size < 7) {
-            Log.e(TAG, "custom EQ packet length less than 7, returning default")
-            return CustomEq(1, 50, 50, 50)
-        }
 
         val lengthLow = data[0].toInt() and 0xFF
         val lengthHigh = data[1].toInt() and 0xFF
 
         val length = (lengthHigh shl 8) or lengthLow
 
-        if (length != 5) {
-            Log.w(TAG, "parseCustomEqPacket: unexpected length ($length). parsing normally")
+        if (length < 5 || length > data.size - 2) {
+            Log.w(TAG, "Ignoring malformed EQ length ($length)")
+            return customEq
         }
 
         val state = data[3].toInt()
@@ -1340,11 +1312,7 @@ class AACPManager {
         val mid = data[5].toInt()
         val high = data[6].toInt()
 
-        return CustomEq(
-            state,
-            low,
-            mid,
-            high
-        )
+        if (low !in 0..100 || mid !in 0..100 || high !in 0..100) return customEq
+        return CustomEq(state, low, mid, high)
     }
 }
