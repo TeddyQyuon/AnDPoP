@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,8 +54,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import me.kavishdevar.librepods.presentation.components.AndpopSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -565,8 +563,8 @@ private fun VolumeSliderRow(
             Text(label, Modifier.weight(1f), color = palette.on, style = AndpopType.body)
             Text(stringResource(R.string.andpop_percent_value, value.roundToInt()), color = palette.pri, style = AndpopType.section)
         }
-        Slider(
-            modifier = Modifier.semantics { contentDescription = label }.heightIn(min = 48.dp),
+        AndpopSlider(
+            modifier = Modifier.semantics { contentDescription = label },
             value = value.coerceIn(10f, 85f),
             onValueChange = { raw ->
                 val snapped = if (abs(raw - 44f) <= 2.5f) 44f else raw
@@ -574,11 +572,6 @@ private fun VolumeSliderRow(
             },
             valueRange = 10f..85f,
             enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = palette.pri,
-                activeTrackColor = palette.pri,
-                inactiveTrackColor = palette.s3,
-            ),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.andpop_percent_value, 10), color = palette.on3, style = AndpopType.caption)

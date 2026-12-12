@@ -46,6 +46,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -614,6 +617,44 @@ internal fun AndpopSegmentedRow(
     }
 }
 
+// Size the thumb itself. Outer padding leaves the slider semantics at 44 dp.
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AndpopSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+) {
+    val palette = LocalAndpopPalette.current
+    val interactions = remember { MutableInteractionSource() }
+    val colors = SliderDefaults.colors(
+        thumbColor = palette.pri,
+        activeTrackColor = palette.pri,
+        inactiveTrackColor = palette.s3,
+    )
+    Slider(
+        value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+        valueRange = valueRange,
+        steps = steps,
+        onValueChangeFinished = onValueChangeFinished,
+        interactionSource = interactions,
+        thumb = {
+            SliderDefaults.Thumb(
+                interactionSource = interactions, colors = colors,
+                enabled = enabled, thumbSize = DpSize(4.dp, 48.dp),
+            )
+        },
+        track = { state -> SliderDefaults.Track(sliderState = state, enabled = enabled, colors = colors) },
+    )
+}
+
 /** Shared slider row inside an [AndpopGroup] or [AndpopCard] with value readout and end labels. */
 @Composable
 internal fun AndpopSliderRow(
@@ -643,8 +684,8 @@ internal fun AndpopSliderRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (startIcon != null) Icon(startIcon, null, Modifier.size(20.dp), tint = palette.on2)
-            Slider(
-                value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            AndpopSlider(
+                value = value,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 valueRange = valueRange,
@@ -653,12 +694,7 @@ internal fun AndpopSliderRow(
                 modifier = Modifier.weight(1f).semantics {
                     contentDescription = title
                     stateDescription = valueText
-                }.heightIn(min = 48.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = palette.pri,
-                    activeTrackColor = palette.pri,
-                    inactiveTrackColor = palette.s3,
-                ),
+                },
             )
             if (endIcon != null) Icon(endIcon, null, Modifier.size(20.dp), tint = palette.on2)
         }

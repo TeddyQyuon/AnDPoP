@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.components.AndpopCard
+import me.kavishdevar.librepods.presentation.components.AndpopSlider
 import me.kavishdevar.librepods.presentation.components.AndpopSliderRow
 import me.kavishdevar.librepods.presentation.theme.*
 import kotlin.math.roundToInt
@@ -205,17 +206,17 @@ private fun ProfilePicker(art: Landscape) {
                         })
                     val percent = stringResource(R.string.andpop_percent_value, (framing.zoom * 100).roundToInt())
                     Text("$zoomLabel · $percent", Modifier.padding(top = 8.dp), style = AndpopType.caption)
-                    Slider(modifier = Modifier.semantics {
+                    AndpopSlider(modifier = Modifier.semantics {
                         contentDescription = zoomLabel
                         stateDescription = percent
-                    }.heightIn(min = 48.dp), value = framing.zoom, enabled = !busy,
+                    }, value = framing.zoom, enabled = !busy,
                         onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
                     val axes = listOf(R.string.scene_pan_x to framing.x, R.string.scene_pan_y to framing.y)
                     axes.forEachIndexed { i, (label, position) ->
                         val title = stringResource(label)
                         Text(title, style = AndpopType.caption)
-                        Slider(position, { framing = if (i == 0) framing.copy(x = it) else framing.copy(y = it) },
-                            Modifier.semantics { contentDescription = title }.heightIn(min = 48.dp), valueRange = -1f..1f)
+                        AndpopSlider(position, { framing = if (i == 0) framing.copy(x = it) else framing.copy(y = it) },
+                            Modifier.semantics { contentDescription = title }, valueRange = -1f..1f)
                     }
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         TextButton(enabled = !busy, onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
