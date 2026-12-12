@@ -322,9 +322,16 @@ class ScreenshotTour {
         fun text(id: Int) = compose.onNodeWithText(context.getString(id))
         text(R.string.scene_crescent).performScrollTo()
         save("gallery-wallpapers-light")
-        text(R.string.devices_title).performScrollTo()
-        text(R.string.scene_frosted).assertIsDisplayed()
+        // Search for the actual control. Positioning an unrelated row below it can
+        // scroll the preview off small displays or leave the labels below the dock.
+        val search = compose.onNode(hasSetTextAction()).performScrollTo()
+        search.performTextReplacement(context.getString(R.string.scene_opacity_label))
+        search.performImeAction()
+        text(R.string.scene_clear).performScrollTo().assertIsDisplayed()
+        text(R.string.scene_frosted).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.scene_opacity_label)).assertIsDisplayed()
         save("gallery-opacity-light")
+        compose.onNodeWithContentDescription(context.getString(R.string.scene_clear_search)).performScrollTo().performClick()
         text(R.string.tool_routines).performScrollTo().performClick()
         text(R.string.tool_add).performScrollTo().performClick()
         save("gallery-routine-editor")
