@@ -30,6 +30,22 @@ internal object AndpopIcons {
             }
         }.build()
 
+    val Search by lazy {
+        icon("search", Part("M3.7 10.5a6.8 6.8 0 1 0 13.6 0a6.8 6.8 0 1 0 -13.6 0M16 16l5 5"))
+    }
+
+    val Settings by lazy {
+        icon("gear", Part("M10 3l-.7 2-2 .9-2-.5L3 9l1.5 1.7v2.6L3 15l2.3 3.6 2-.5 2 .9.7 2h4l.7-2 2-.9 2 .5L21 15l-1.5-1.7v-2.6L21 9l-2.3-3.6-2 .5-2-.9L14 3z"),
+            Part("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"))
+    }
+
+    private val dial = Part("M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0")
+    val Clock by lazy { icon("clock", dial, Part("M12 6.5v6l4 2")) }
+    val Trend by lazy { icon("trend", Part("M3 4v16h18M6 15l5-6 4 3 6-8")) }
+    val Radar by lazy {
+        icon("radar", dial, Part("M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M12 12l7-7m-2 7a5 5 0 1 1 -5 -5"))
+    }
+
     val Tune: ImageVector by lazy {
         icon(
         "tune",

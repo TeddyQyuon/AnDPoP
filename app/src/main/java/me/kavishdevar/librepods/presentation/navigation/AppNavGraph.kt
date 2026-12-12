@@ -9,7 +9,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import me.kavishdevar.librepods.presentation.theme.LocalLandscape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,14 +31,19 @@ import me.kavishdevar.librepods.account.AccountScreen
 import me.kavishdevar.librepods.account.AccountViewModel
 import me.kavishdevar.librepods.account.RememberedAirPods
 import me.kavishdevar.librepods.bluetooth.AACPManager
+import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.data.updates.updates
+import me.kavishdevar.librepods.presentation.screens.MyDevices
+import me.kavishdevar.librepods.presentation.screens.ListeningTools
+import me.kavishdevar.librepods.presentation.screens.ListeningStore
+import me.kavishdevar.librepods.presentation.screens.SoundScreen
+import me.kavishdevar.librepods.presentation.screens.rememberListeningStore
 import me.kavishdevar.librepods.presentation.screens.AccessibilitySettingsScreen
 import me.kavishdevar.librepods.presentation.screens.AdaptiveStrengthScreen
 import me.kavishdevar.librepods.presentation.screens.AirPodsSettingsRoute
 import me.kavishdevar.librepods.presentation.screens.AndpopDashboard
 import me.kavishdevar.librepods.presentation.screens.AppSettingsScreen
 import me.kavishdevar.librepods.presentation.screens.CallControlScreen
-import me.kavishdevar.librepods.presentation.screens.DashboardDeviceControl
 import me.kavishdevar.librepods.presentation.screens.DeveloperOptionsScreen
 import me.kavishdevar.librepods.presentation.screens.EqualizerRoute
 import me.kavishdevar.librepods.presentation.screens.HeadTrackingScreen
@@ -57,6 +66,15 @@ import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.AppSettingsViewModel
 
+private fun Screen.needsConnection() = when (this) {
+    Screen.Sound, Screen.Equalizer, Screen.AdaptiveStrength, Screen.Rename,
+    Screen.AirPodsSettings, Screen.MicrophoneSettings, Screen.Accessibility, Screen.VersionInfo,
+    Screen.TransparencyCustomization, Screen.HearingAid, Screen.HearingAidAdjustments,
+    Screen.HearingProtection, Screen.HeadTracking, Screen.UpdateHearingTest,
+    is Screen.LongPress, is Screen.CallControl -> true
+    else -> false
+}
+
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 internal fun AppNavGraph(
@@ -67,10 +85,11 @@ internal fun AppNavGraph(
     backStack: SnapshotStateList<Screen>,
     airPodsViewModel: AirPodsViewModel,
     accountViewModel: AccountViewModel? = null,
+    listeningStore: ListeningStore? = null,
     onAccount: () -> Unit = {},
 ) {
     val navigate: (Screen) -> Unit = { screen ->
-        backStack.add(screen)
+        if (backStack.lastOrNull() != screen) backStack.add(screen)
     }
 
     val pop: () -> Unit = {
@@ -82,7 +101,22 @@ internal fun AppNavGraph(
     val accountState = accountViewModel?.state?.collectAsState()?.value
     val ready = airPodsViewModel.isReady || deviceState.isDemoMode
 
-    SharedTransitionLayout {
+    val connected = ready && deviceState.isLocallyConnected
+    val canSchedule = connected && Capability.LISTENING_MODE in deviceState.capabilities
+    val store = listeningStore ?: rememberListeningStore(airPodsViewModel, deviceState, connected)
+    LaunchedEffect(connected, backStack.last()) {
+        if (!connected) {
+            // Keep settings, history and Find available. Never leave a live control in the stack.
+            while (backStack.size > 1 && backStack.last().needsConnection()) pop()
+        }
+    }
+    // Replacing a dock tab removes its NavEntry. Keep only lightweight view state
+    // above the entries, never an editor, bitmap or device command.
+    val owner = LocalLandscape.current?.owner
+    val search = rememberSaveable(owner) { mutableStateOf("") }
+    val settingsScroll = key(owner) { rememberScrollState() }
+    val soundScroll = key(owner, connected, deviceState.actualModel) { rememberScrollState() }
+    HomeTransitions(backStack, connected) {
         NavDisplay(
             sharedTransitionScope = this,
             backStack = backStack,
@@ -118,6 +152,7 @@ internal fun AppNavGraph(
                             AndpopDashboard(
                                 viewModel = airPodsViewModel,
                                 accountInitials = initials,
+                                listeningStore = store,
                                 onAccount = {
                                     if (accountViewModel != null) {
                                         accountViewModel.page(AccountPage.Profile)
@@ -127,15 +162,7 @@ internal fun AppNavGraph(
                                     }
                                 },
                                 onDeviceControl = { control ->
-                                    navigate(when (control) {
-                                        DashboardDeviceControl.Rename -> Screen.Rename
-                                        DashboardDeviceControl.Microphone -> Screen.MicrophoneSettings
-                                        DashboardDeviceControl.LeftStem -> Screen.LongPress("Left")
-                                        DashboardDeviceControl.RightStem -> Screen.LongPress("Right")
-                                        DashboardDeviceControl.Accessibility -> Screen.Accessibility
-                                        DashboardDeviceControl.Firmware -> Screen.VersionInfo
-                                        DashboardDeviceControl.Advanced -> Screen.AirPodsSettings
-                                    })
+                                    navigate(control.destination())
                                 },
                                 onAppSettings = { navigate(Screen.AppSettings) },
                                 onTroubleshooting = { navigate(Screen.Troubleshooting) },
@@ -199,6 +226,10 @@ internal fun AppNavGraph(
                             val vm: AppSettingsViewModel = viewModel()
                             AppSettingsScreen(
                                 viewModel = vm,
+                                search = search,
+                                scroll = settingsScroll,
+                                navigateToDevices = { navigate(Screen.Devices) },
+                                navigateToRoutines = if (canSchedule) ({ navigate(Screen.Routines) }) else null,
                                 navigateToTroubleshooting = { navigate(Screen.Troubleshooting) },
                                 navigateToOpenSourceLicenses = { navigate(Screen.OpenSourceLicenses) },
                                 navigateToDeveloperOptions = {
@@ -206,6 +237,20 @@ internal fun AppNavGraph(
                                 },
                             )
                         }
+
+                    Screen.Devices -> NavEntry(screen) {
+                        MyDevices(airPodsViewModel, deviceState, connected, navigate) {
+                            while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        }
+                    }
+
+                    Screen.Sound -> NavEntry(screen) {
+                        if (connected) SoundScreen(airPodsViewModel, deviceState, navigate, soundScroll)
+                    }
+
+                    Screen.Find, Screen.History, Screen.Routines -> NavEntry(screen) {
+                        ListeningTools(screen, store, airPodsViewModel, deviceState, connected)
+                    }
 
                     Screen.DeveloperOptions ->
                         NavEntry(screen) {
@@ -352,7 +397,8 @@ internal fun AppNavGraph(
                 }
             },
             transitionSpec = {
-                slideInHorizontally { it } togetherWith slideOutHorizontally { -it / 4 }
+                if (backStack.last() in homeTabs) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+                else slideInHorizontally(tween(280)) { it } togetherWith slideOutHorizontally(tween(280)) { -it / 4 }
             },
             popTransitionSpec = {
                 slideInHorizontally { -it / 4 } togetherWith slideOutHorizontally { it }
@@ -372,5 +418,16 @@ internal fun AppNavGraph(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun HomeTransitions(
+    backStack: SnapshotStateList<Screen>,
+    connected: Boolean,
+    content: @Composable androidx.compose.animation.SharedTransitionScope.() -> Unit,
+) {
+    HomeLayout(backStack, connected) {
+        SharedTransitionLayout { content() }
     }
 }

@@ -17,6 +17,12 @@ internal object ListeningModeCycle {
     const val TRANSPARENCY = 3
     const val ADAPTIVE = 4
 
+    // A stale launcher action can outlive the pair it was created for.
+    fun supported(connected: Boolean, capabilities: Collection<Capability>, offAllowed: Boolean): List<Int> =
+        if (connected && Capability.LISTENING_MODE in capabilities)
+            available(offAllowed, Capability.ADAPTIVE_AUDIO in capabilities)
+        else emptyList()
+
     /** Modes in the order the dashboard shows them. */
     fun available(offAllowed: Boolean, adaptiveSupported: Boolean): List<Int> = buildList {
         if (offAllowed) add(OFF)

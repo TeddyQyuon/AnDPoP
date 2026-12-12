@@ -63,12 +63,14 @@ class AppearanceRegressionTest {
                 }
             }
         }
-        compose.onNodeWithText("Guava").performClick().assertIsSelected()
+        compose.onNodeWithText("Guava").performScrollTo().performClick().assertIsSelected()
         val labels = InstrumentationRegistry.getInstrumentation().targetContext.resources
         val credits = labels.getString(R.string.andpop_credits)
         val source = labels.getString(R.string.andpop_upstream)
         compose.onNodeWithText(source).assertDoesNotExist()
-        compose.onNodeWithText(credits).performScrollTo().performClick()
+        compose.onNodeWithText(credits).assertDoesNotExist()
+        compose.onNodeWithText(labels.getString(R.string.andpop_privacy)).performScrollTo().performClick()
+        compose.onNodeWithText(labels.getString(R.string.open_source_licenses)).performScrollTo().performClick()
         compose.onNodeWithText(source).assertExists()
         compose.onNodeWithText(labels.getString(android.R.string.ok)).performClick()
         compose.onNodeWithText(source).assertDoesNotExist()

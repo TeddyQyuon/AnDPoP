@@ -54,12 +54,18 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import me.kavishdevar.librepods.presentation.components.AndpopSlider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,6 +86,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -122,6 +130,10 @@ fun AppSettingsScreen(
     navigateToTroubleshooting: () -> Unit,
     navigateToOpenSourceLicenses: () -> Unit,
     navigateToDeveloperOptions: () -> Unit = {},
+    navigateToRoutines: (() -> Unit)? = null,
+    navigateToDevices: (() -> Unit)? = null,
+    search: MutableState<String> = rememberSaveable { mutableStateOf("") },
+    scroll: ScrollState = rememberScrollState(),
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -133,99 +145,162 @@ fun AppSettingsScreen(
     }
     var devTapCount by remember { mutableIntStateOf(0) }
 
-    Column(
+    val query = search.value
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    fun filter(value: String) {
+        search.value = value
+        scope.launch { scroll.scrollTo(0) }
+    }
+    var hasResults = false
+    fun matches(vararg ids: Int): Boolean {
+        val hit = query.isBlank() || ids.any { resources.getString(it).contains(query.trim(), ignoreCase = true) }
+        if (hit) hasResults = true
+        return hit
+    }
+    Box(Modifier.fillMaxSize()) {
+        me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
+        Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.bg)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = 16.dp),
     ) {
         AndpopPageHeader(stringResource(R.string.settings))
 
-        AndpopSectionHeader(stringResource(R.string.andpop_appearance))
-        AppearancePicker()
-        AndpopSectionHeader(stringResource(R.string.andpop_color))
-        ColorPicker()
+        androidx.compose.material3.OutlinedTextField(
+            value = query, onValueChange = ::filter, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+            placeholder = { Text(stringResource(R.string.scene_search)) },
+            leadingIcon = { Icon(AndpopIcons.Search, null) },
+            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            shape = RoundedCornerShape(16.dp),
+            trailingIcon = {
+                if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { filter("") }) {
+                    Icon(AndpopIcons.Close, stringResource(R.string.scene_clear_search))
+                }
+            },
+        )
+        if (matches(R.string.andpop_appearance, R.string.andpop_theme_system, R.string.andpop_theme_light, R.string.andpop_theme_dark)) {
+            AndpopSectionHeader(stringResource(R.string.andpop_appearance))
+            val current = LocalAndpopAppearance.current
+            val setAppearance = LocalSetAndpopAppearance.current
+            me.kavishdevar.librepods.presentation.components.AndpopSegmentedRow(
+                options = AndpopAppearance.entries.map { stringResource(it.label) },
+                selectedIndex = current.ordinal, onSelect = { setAppearance(AndpopAppearance.entries[it]) },
+            )
+        }
+        if (matches(R.string.scene_title, R.string.scene_choose, R.string.scene_photo, R.string.scene_edit, R.string.scene_remove, R.string.scene_private) ||
+            me.kavishdevar.librepods.presentation.theme.Scene.entries.any { matches(it.label) }) {
+            AndpopSectionHeader(stringResource(R.string.scene_title))
+            WallpaperPicker()
+        }
+        if (matches(R.string.scene_panel, R.string.scene_opacity_label, R.string.scene_clear, R.string.scene_frosted)) {
+            AndpopSectionHeader(stringResource(R.string.scene_panel))
+            WallpaperOpacity()
+        }
+        if (matches(R.string.andpop_color) || AndpopTint.entries.any { matches(it.label) }) {
+            AndpopSectionHeader(stringResource(R.string.andpop_color))
+            ColorPicker()
+        }
 
+        val showDevices = navigateToDevices != null && matches(R.string.devices_group, R.string.devices_title, R.string.andpop_bluetooth_settings)
+        val showRoutines = navigateToRoutines != null && matches(R.string.devices_group, R.string.tool_routines, R.string.tool_profiles)
+        if (showDevices || showRoutines) {
+            AndpopSectionHeader(stringResource(R.string.devices_group))
+            AndpopGroup {
+                if (showDevices) row { shape ->
+                    AndpopRow(shape, stringResource(R.string.devices_title), icon = AndpopIcons.Headphones,
+                        onClick = navigateToDevices)
+                }
+                if (showRoutines) row { shape ->
+                    AndpopRow(shape, stringResource(R.string.tool_routines), icon = AndpopIcons.Clock,
+                        onClick = navigateToRoutines)
+                }
+            }
+        }
         if (state.connectionSuccessful) {
-            AndpopSectionHeader(stringResource(R.string.andpop_widget_and_popups))
-            AndpopGroup {
-                row { shape ->
-                    AndpopSwitchRow(
-                        shape, stringResource(R.string.show_phone_battery_in_widget),
-                        checked = state.showPhoneBatteryInWidget,
-                        onCheckedChange = viewModel::setShowPhoneBatteryInWidget,
-                        supporting = stringResource(R.string.show_phone_battery_in_widget_description),
-                        icon = AndpopIcons.Widget,
-                    )
-                }
-                row { shape ->
-                    AndpopSwitchRow(
-                        shape, stringResource(R.string.show_bottom_sheet_popup),
-                        checked = state.showBottomSheetPopup,
-                        onCheckedChange = viewModel::setShowBottomSheetPopup,
-                        supporting = stringResource(R.string.show_bottom_sheet_popup_description),
-                        icon = AndpopIcons.Popup,
-                    )
-                }
-                row { shape ->
-                    AndpopSwitchRow(
-                        shape, stringResource(R.string.show_island_popup),
-                        checked = state.showIslandPopup,
-                        onCheckedChange = viewModel::setShowIslandPopup,
-                        supporting = stringResource(R.string.show_island_popup_description),
-                        icon = AndpopIcons.Island,
-                    )
-                }
-            }
-            if ((state.showBottomSheetPopup || state.showIslandPopup) && !Settings.canDrawOverlays(context)) {
-                InfoBanner(
-                    stringResource(R.string.andpop_overlay_needed),
-                    Modifier.padding(top = 8.dp),
-                    icon = AndpopIcons.Warning,
-                    warning = true,
-                ) {
-                    TextButton(onClick = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()),
+            if (matches(R.string.andpop_widget_and_popups, R.string.show_phone_battery_in_widget, R.string.show_phone_battery_in_widget_description, R.string.show_bottom_sheet_popup, R.string.show_bottom_sheet_popup_description, R.string.show_island_popup, R.string.show_island_popup_description, R.string.andpop_overlay_needed, R.string.andpop_allow)) {
+                AndpopSectionHeader(stringResource(R.string.andpop_widget_and_popups))
+                AndpopGroup {
+                    row { shape ->
+                        AndpopSwitchRow(
+                            shape, stringResource(R.string.show_phone_battery_in_widget),
+                            checked = state.showPhoneBatteryInWidget,
+                            onCheckedChange = viewModel::setShowPhoneBatteryInWidget,
+                            supporting = stringResource(R.string.show_phone_battery_in_widget_description),
+                            icon = AndpopIcons.Widget,
                         )
-                    }) { Text(stringResource(R.string.andpop_allow), color = palette.pri, style = AndpopType.button) }
+                    }
+                    row { shape ->
+                        AndpopSwitchRow(
+                            shape, stringResource(R.string.show_bottom_sheet_popup),
+                            checked = state.showBottomSheetPopup,
+                            onCheckedChange = viewModel::setShowBottomSheetPopup,
+                            supporting = stringResource(R.string.show_bottom_sheet_popup_description),
+                            icon = AndpopIcons.Popup,
+                        )
+                    }
+                    row { shape ->
+                        AndpopSwitchRow(
+                            shape, stringResource(R.string.show_island_popup),
+                            checked = state.showIslandPopup,
+                            onCheckedChange = viewModel::setShowIslandPopup,
+                            supporting = stringResource(R.string.show_island_popup_description),
+                            icon = AndpopIcons.Island,
+                        )
+                    }
+                }
+                if ((state.showBottomSheetPopup || state.showIslandPopup) && !Settings.canDrawOverlays(context)) {
+                    InfoBanner(
+                        stringResource(R.string.andpop_overlay_needed),
+                        Modifier.padding(top = 8.dp),
+                        icon = AndpopIcons.Warning,
+                        warning = true,
+                    ) {
+                        TextButton(onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri()),
+                            )
+                        }) { Text(stringResource(R.string.andpop_allow), color = palette.pri, style = AndpopType.button) }
+                    }
                 }
             }
-
-            AndpopSectionHeader(stringResource(R.string.conversation_awareness))
-            val volume = state.conversationAwarenessVolume
-            LaunchedEffect(volume) { viewModel.setConversationAwarenessVolume(volume) }
-            AndpopGroup {
-                row { shape ->
-                    AndpopSwitchRow(
-                        shape, stringResource(R.string.conversation_awareness_pause_music),
-                        checked = state.conversationAwarenessPauseMusicEnabled,
-                        onCheckedChange = viewModel::setConversationAwarenessPauseMusicEnabled,
-                        supporting = stringResource(R.string.conversation_awareness_pause_music_description),
-                    )
-                }
-                row { shape ->
-                    AndpopSwitchRow(
-                        shape, stringResource(R.string.relative_conversation_awareness_volume),
-                        checked = state.relativeConversationAwarenessVolumeEnabled,
-                        onCheckedChange = viewModel::setRelativeConversationAwarenessVolumeEnabled,
-                        supporting = stringResource(R.string.relative_conversation_awareness_volume_description),
-                    )
-                }
-                row { shape ->
-                    VolumeSliderRow(
-                        shape = shape,
-                        label = stringResource(R.string.conversation_awareness_volume),
-                        value = volume,
-                        enabled = true,
-                        onValueChange = viewModel::setConversationAwarenessVolume,
-                    )
+            if (matches(R.string.conversation_awareness, R.string.conversation_awareness_pause_music, R.string.conversation_awareness_pause_music_description, R.string.relative_conversation_awareness_volume, R.string.relative_conversation_awareness_volume_description, R.string.conversation_awareness_volume)) {
+                AndpopSectionHeader(stringResource(R.string.conversation_awareness))
+                val volume = state.conversationAwarenessVolume
+                AndpopGroup {
+                    row { shape ->
+                        AndpopSwitchRow(
+                            shape, stringResource(R.string.conversation_awareness_pause_music),
+                            checked = state.conversationAwarenessPauseMusicEnabled,
+                            onCheckedChange = viewModel::setConversationAwarenessPauseMusicEnabled,
+                            supporting = stringResource(R.string.conversation_awareness_pause_music_description),
+                        )
+                    }
+                    row { shape ->
+                        AndpopSwitchRow(
+                            shape, stringResource(R.string.relative_conversation_awareness_volume),
+                            checked = state.relativeConversationAwarenessVolumeEnabled,
+                            onCheckedChange = viewModel::setRelativeConversationAwarenessVolumeEnabled,
+                            supporting = stringResource(R.string.relative_conversation_awareness_volume_description),
+                        )
+                    }
+                    row { shape ->
+                        VolumeSliderRow(
+                            shape = shape,
+                            label = stringResource(R.string.conversation_awareness_volume),
+                            value = volume,
+                            enabled = true,
+                            onValueChange = viewModel::setConversationAwarenessVolume,
+                        )
+                    }
                 }
             }
-
             if (!BuildConfig.PLAY_BUILD &&
-                context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED
+                context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED &&
+                matches(R.string.ear_detection, R.string.disconnect_when_not_wearing, R.string.disconnect_when_not_wearing_description)
             ) {
                 AndpopSectionHeader(stringResource(R.string.ear_detection))
                 AndpopGroup {
@@ -240,57 +315,63 @@ fun AppSettingsScreen(
                 }
             }
 
-            AndpopSectionHeader(stringResource(R.string.andpop_automatic_connection))
-            AndpopCard(Modifier.padding(0.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.andpop_connect_when_airpods), color = palette.on, style = AndpopType.bodySmall)
-                    FlowRow(
-                        Modifier.padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ConnectChip(stringResource(R.string.takeover_disconnected), state.takeoverWhenDisconnected, true, viewModel::setTakeoverWhenDisconnected)
-                        ConnectChip(stringResource(R.string.takeover_idle), state.takeoverWhenIdle, true, viewModel::setTakeoverWhenIdle)
-                        ConnectChip(stringResource(R.string.takeover_music), state.takeoverWhenMusic, true, viewModel::setTakeoverWhenMusic)
-                        ConnectChip(stringResource(R.string.takeover_call), state.takeoverWhenCall, true, viewModel::setTakeoverWhenCall)
+            if (matches(R.string.andpop_automatic_connection, R.string.andpop_connect_when_airpods, R.string.takeover_disconnected, R.string.takeover_idle, R.string.takeover_music, R.string.takeover_call, R.string.andpop_connect_when_phone, R.string.takeover_ringing_call, R.string.takeover_media_start, R.string.andpop_connect_note)) {
+                AndpopSectionHeader(stringResource(R.string.andpop_automatic_connection))
+                AndpopCard(Modifier.padding(0.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(stringResource(R.string.andpop_connect_when_airpods), color = palette.on, style = AndpopType.bodySmall)
+                        FlowRow(
+                            Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ConnectChip(stringResource(R.string.takeover_disconnected), state.takeoverWhenDisconnected, true, viewModel::setTakeoverWhenDisconnected)
+                            ConnectChip(stringResource(R.string.takeover_idle), state.takeoverWhenIdle, true, viewModel::setTakeoverWhenIdle)
+                            ConnectChip(stringResource(R.string.takeover_music), state.takeoverWhenMusic, true, viewModel::setTakeoverWhenMusic)
+                            ConnectChip(stringResource(R.string.takeover_call), state.takeoverWhenCall, true, viewModel::setTakeoverWhenCall)
+                        }
+                        Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(palette.on.copy(alpha = 0.08f)))
+                        Text(stringResource(R.string.andpop_connect_when_phone), color = palette.on, style = AndpopType.bodySmall)
+                        FlowRow(
+                            Modifier.padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ConnectChip(stringResource(R.string.takeover_ringing_call), state.takeoverWhenRingingCall, true, viewModel::setTakeoverWhenRingingCall)
+                            ConnectChip(stringResource(R.string.takeover_media_start), state.takeoverWhenMediaStart, true, viewModel::setTakeoverWhenMediaStart)
+                        }
+                        Text(
+                            stringResource(R.string.andpop_connect_note),
+                            Modifier.padding(top = 12.dp),
+                            color = palette.on3,
+                            style = AndpopType.caption,
+                        )
                     }
-                    Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(1.dp).background(palette.on.copy(alpha = 0.08f)))
-                    Text(stringResource(R.string.andpop_connect_when_phone), color = palette.on, style = AndpopType.bodySmall)
-                    FlowRow(
-                        Modifier.padding(top = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ConnectChip(stringResource(R.string.takeover_ringing_call), state.takeoverWhenRingingCall, true, viewModel::setTakeoverWhenRingingCall)
-                        ConnectChip(stringResource(R.string.takeover_media_start), state.takeoverWhenMediaStart, true, viewModel::setTakeoverWhenMediaStart)
-                    }
-                    Text(
-                        stringResource(R.string.andpop_connect_note),
-                        Modifier.padding(top = 12.dp),
-                        color = palette.on3,
-                        style = AndpopType.caption,
-                    )
                 }
             }
-
-            AndpopSectionHeader(stringResource(R.string.andpop_advanced))
-            AndpopGroup {
-                row { shape ->
-                    AndpopSwitchRow(
-                        shape, stringResource(R.string.use_alternate_head_tracking_packets),
-                        checked = state.useAlternateHeadTrackingPackets,
-                        onCheckedChange = viewModel::setUseAlternateHeadTrackingPackets,
-                        supporting = stringResource(R.string.use_alternate_head_tracking_packets_description),
-                    )
+            if (matches(R.string.andpop_advanced, R.string.use_alternate_head_tracking_packets, R.string.use_alternate_head_tracking_packets_description)) {
+                AndpopSectionHeader(stringResource(R.string.andpop_advanced))
+                AndpopGroup {
+                    row { shape ->
+                        AndpopSwitchRow(
+                            shape, stringResource(R.string.use_alternate_head_tracking_packets),
+                            checked = state.useAlternateHeadTrackingPackets,
+                            onCheckedChange = viewModel::setUseAlternateHeadTrackingPackets,
+                            supporting = stringResource(R.string.use_alternate_head_tracking_packets_description),
+                        )
+                    }
                 }
             }
         } else {
             Spacer(Modifier.height(16.dp))
-            InfoBanner(stringResource(R.string.customizations_unavailable))
+            if (query.isBlank()) InfoBanner(stringResource(R.string.customizations_unavailable))
         }
 
         var showCredits by rememberSaveable { mutableStateOf(false) }
         var showPrivacy by rememberSaveable { mutableStateOf(false) }
+        if (matches(R.string.andpop_help_and_about, R.string.andpop_privacy, R.string.troubleshooting,
+                R.string.andpop_app_version, R.string.andpop_phone_information, R.string.open_source_licenses) ||
+            (devOptionsEnabled && matches(R.string.andpop_developer_options))) {
         AndpopSectionHeader(stringResource(R.string.andpop_help_and_about))
         AndpopGroup {
             row { shape ->
@@ -298,9 +379,6 @@ fun AppSettingsScreen(
             }
             row { shape ->
                 AndpopRow(shape, stringResource(R.string.andpop_privacy), icon = AndpopIcons.Lock, onClick = { showPrivacy = true })
-            }
-            row { shape ->
-                AndpopRow(shape, stringResource(R.string.andpop_credits), icon = AndpopIcons.Heart, onClick = { showCredits = true })
             }
             row { shape ->
                 AndpopRow(
@@ -375,6 +453,10 @@ fun AppSettingsScreen(
             textAlign = TextAlign.Center,
         )
 
+        }
+        if (!hasResults) InfoBanner(stringResource(R.string.scene_none), Modifier.padding(top = 12.dp))
+        Spacer(Modifier.height(32.dp))
+
         if (showPrivacy) {
             AlertDialog(
                 onDismissRequest = { showPrivacy = false },
@@ -382,6 +464,9 @@ fun AppSettingsScreen(
                 title = { Text(stringResource(R.string.andpop_privacy_title), style = AndpopType.title) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        TextButton(onClick = { showPrivacy = false; showCredits = true }) {
+                            Text(stringResource(R.string.open_source_licenses))
+                        }
                         PrivacyPoint(R.string.andpop_privacy_bluetooth_title, R.string.andpop_privacy_bluetooth_body)
                         PrivacyPoint(R.string.andpop_privacy_account_title, R.string.andpop_privacy_account_body)
                         PrivacyPoint(R.string.andpop_privacy_tracking_title, R.string.andpop_privacy_tracking_body)
@@ -466,6 +551,8 @@ fun AppSettingsScreen(
     }
 }
 
+}
+
 @Composable
 private fun PrivacyPoint(title: Int, body: Int) {
     val palette = LocalAndpopPalette.current
@@ -488,10 +575,11 @@ private fun VolumeSliderRow(
         Modifier.fillMaxWidth().clip(shape).background(palette.s1).padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = palette.on, style = AndpopType.body)
+            Text(label, Modifier.weight(1f), color = palette.on, style = AndpopType.body)
             Text(stringResource(R.string.andpop_percent_value, value.roundToInt()), color = palette.pri, style = AndpopType.section)
         }
-        Slider(
+        AndpopSlider(
+            modifier = Modifier.semantics { contentDescription = label },
             value = value.coerceIn(10f, 85f),
             onValueChange = { raw ->
                 val snapped = if (abs(raw - 44f) <= 2.5f) 44f else raw
@@ -499,11 +587,6 @@ private fun VolumeSliderRow(
             },
             valueRange = 10f..85f,
             enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = palette.pri,
-                activeTrackColor = palette.pri,
-                inactiveTrackColor = palette.s3,
-            ),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.andpop_percent_value, 10), color = palette.on3, style = AndpopType.caption)
@@ -534,91 +617,6 @@ private fun ConnectChip(label: String, selected: Boolean, enabled: Boolean, onTo
             selectedBorderColor = Color.Transparent,
         ),
     )
-}
-
-@Composable
-private fun AppearancePicker() {
-    val palette = LocalAndpopPalette.current
-    val tint = LocalAndpopTint.current
-    val current = LocalAndpopAppearance.current
-    val setAppearance = LocalSetAndpopAppearance.current
-    val context = LocalContext.current
-
-    fun tonesFor(dark: Boolean): Tones = if (tint == AndpopTint.Wallpaper) {
-        val dynamic = if (dark) {
-            androidx.compose.material3.dynamicDarkColorScheme(context)
-        } else {
-            androidx.compose.material3.dynamicLightColorScheme(context)
-        }
-        dynamicTones(dynamic)
-    } else {
-        andpopTones(tint, dark)
-    }
-
-    val light = tonesFor(false)
-    val dark = tonesFor(true)
-    val cardShape = RoundedCornerShape(24.dp)
-
-    Row(
-        Modifier.fillMaxWidth().clip(cardShape).background(palette.s1)
-            .padding(horizontal = 10.dp, vertical = 12.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        AndpopAppearance.entries.forEach { option ->
-            val selected = current == option
-            val border = if (selected) palette.pri else palette.line2
-            val borderWidth = if (selected) 2.5.dp else 1.dp
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                    .selectable(selected, role = Role.RadioButton) { setAppearance(option) }
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    Modifier.widthIn(max = 84.dp).fillMaxWidth().aspectRatio(3f / 4.2f)
-                        .clip(RoundedCornerShape(14.dp)).border(borderWidth, border, RoundedCornerShape(14.dp)),
-                ) {
-                    when (option) {
-                        AndpopAppearance.System -> Row(Modifier.fillMaxSize()) {
-                            MiniDashboard(light, Modifier.weight(1f).fillMaxHeight(), split = true)
-                            MiniDashboard(dark, Modifier.weight(1f).fillMaxHeight(), split = true)
-                        }
-                        AndpopAppearance.Light -> MiniDashboard(light, Modifier.fillMaxSize(), split = false)
-                        AndpopAppearance.Dark -> MiniDashboard(dark, Modifier.fillMaxSize(), split = false)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(
-                        Modifier.size(16.dp).border(2.dp, if (selected) palette.pri else palette.on2, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (selected) Box(Modifier.size(8.dp).background(palette.pri, CircleShape))
-                    }
-                    Text(stringResource(option.label), color = palette.on, style = AndpopType.label)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MiniDashboard(tones: Tones, modifier: Modifier, split: Boolean) {
-    Column(
-        modifier.background(tones.bg).padding(if (split) 4.dp else 8.dp),
-        verticalArrangement = Arrangement.spacedBy(if (split) 4.dp else 6.dp),
-    ) {
-        Box(
-            Modifier.fillMaxWidth().weight(0.32f).clip(RoundedCornerShape(6.dp))
-                .background(Brush.verticalGradient(listOf(lerp(tones.s1, tones.pc, 0.55f), tones.s1))),
-        )
-        Box(Modifier.fillMaxWidth().weight(0.24f).clip(RoundedCornerShape(6.dp)).background(tones.s1))
-        Box(Modifier.fillMaxWidth().weight(0.24f).clip(RoundedCornerShape(6.dp)).background(tones.s1))
-        Box(
-            Modifier.fillMaxWidth(0.55f).height(if (split) 5.dp else 7.dp).align(Alignment.CenterHorizontally)
-                .clip(CircleShape).background(tones.pri),
-        )
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

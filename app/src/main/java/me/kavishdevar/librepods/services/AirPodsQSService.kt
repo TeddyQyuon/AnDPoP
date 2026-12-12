@@ -35,10 +35,8 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import me.kavishdevar.librepods.QuickSettingsDialogActivity
 import me.kavishdevar.librepods.R
-import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.bluetooth.BluetoothConnectionManager
 import me.kavishdevar.librepods.data.AirPodsNotifications
-import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.data.ListeningModeCycle
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -61,8 +59,8 @@ class AirPodsQSService : TileService() {
     private val availabilityReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                AirPodsNotifications.AIRPODS_CONNECTED -> {
-                    isAirPodsConnected = true
+                AirPodsNotifications.AIRPODS_CONNECTED, AirPodsNotifications.AIRPODS_INFORMATION_UPDATED -> {
+                    isAirPodsConnected = BluetoothConnectionManager.aacpSocket?.isConnected == true
                     currentAncMode = ServiceManager.getService()?.getANC() ?: ListeningModeCycle.OFF
                     updateTile()
                 }
@@ -102,6 +100,7 @@ class AirPodsQSService : TileService() {
         val ancIntentFilter = IntentFilter(AirPodsNotifications.ANC_DATA)
         val availabilityIntentFilter = IntentFilter().apply {
             addAction(AirPodsNotifications.AIRPODS_CONNECTED)
+            addAction(AirPodsNotifications.AIRPODS_INFORMATION_UPDATED)
             addAction(AirPodsNotifications.AIRPODS_DISCONNECTED)
         }
 
@@ -134,7 +133,7 @@ class AirPodsQSService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        if (!isAirPodsConnected) return
+        if (!isAirPodsConnected || ServiceManager.getService()?.listeningModes().isNullOrEmpty()) return
 
         val clickBehavior = sharedPreferences.getString("qs_click_behavior", "cycle") ?: "cycle"
         if (clickBehavior == "dialog") {
@@ -168,13 +167,7 @@ class AirPodsQSService : TileService() {
     }
 
     private fun cycleAncMode() {
-        val service = ServiceManager.getService() ?: return
-        val adaptiveSupported = isAdaptiveSupported(service)
-        val nextMode = ListeningModeCycle.next(currentAncMode, isOffModeEnabled(), adaptiveSupported)
-        service.aacpManager.sendControlCommand(
-            AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value,
-            nextMode,
-        )
+        ServiceManager.getService()?.cycleListeningMode(currentAncMode)
     }
 
     private fun updateTile() {
@@ -182,7 +175,7 @@ class AirPodsQSService : TileService() {
         val fallbackName = getString(R.string.andpop_airpods_fallback)
         val deviceName = sharedPreferences.getString("name", fallbackName)?.takeIf { it.isNotBlank() } ?: fallbackName
 
-        if (isAirPodsConnected) {
+        if (isAirPodsConnected && !ServiceManager.getService()?.listeningModes().isNullOrEmpty()) {
             tile.state = Tile.STATE_ACTIVE
             tile.label = getString(ListeningModeCycle.label(currentAncMode))
             tile.subtitle = deviceName
@@ -203,8 +196,4 @@ class AirPodsQSService : TileService() {
 
     private fun isOffModeEnabled(): Boolean = sharedPreferences.getBoolean("off_listening_mode", true)
 
-    private fun isAdaptiveSupported(service: AirPodsService?): Boolean {
-        val caps = service?.airpodsInstance?.model?.capabilities ?: return true
-        return Capability.ADAPTIVE_AUDIO in caps
-    }
 }

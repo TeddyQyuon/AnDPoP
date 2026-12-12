@@ -30,7 +30,22 @@ sealed interface Screen : NavKey {
     data object Rename : Screen
 
     @Serializable
-    data object AppSettings : Screen
+    data object AppSettings : Screen { override val showTopBar = false }
+
+    @Serializable
+    data object Devices : Screen
+
+    @Serializable
+    data object Sound : Screen { override val showTopBar = false }
+
+    @Serializable
+    data object Find : Screen
+
+    @Serializable
+    data object History : Screen
+
+    @Serializable
+    data object Routines : Screen
 
     @Serializable
     data object DeveloperOptions : Screen
