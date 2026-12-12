@@ -36,6 +36,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers
@@ -216,8 +219,8 @@ class AirPodsViewModel(
         observeAACP()
         loadCurrentStatus()
         loadEq()
-        loadATT()
         observeATT()
+        loadATT()
         observeSharedPreferences()
         caseBatteryJob = viewModelScope.launch {
             service.caseBattery.collect { snapshot ->
@@ -332,10 +335,13 @@ class AirPodsViewModel(
         caseBatteryJob?.cancel()
         caseBatteryJob = null
         service.aacpManager.customEqCallback = null
+        service.attManager.setOnNotificationReceived(null)
+        attLoad?.cancel()
         appContext.unregisterReceiver(broadcastReceiver)
         isReady = false
         if (!isDemoMode) _uiState.update {
             it.copy(isLocallyConnected = false, battery = emptyList(), caseBattery = CaseBatterySnapshot(),
+                loudSoundReductionEnabled = false, hearingAidData = byteArrayOf(), transparencyData = byteArrayOf(),
                 controlStates = emptyMap(), customEq = CustomEq(1, 50, 50, 50))
         }
     }
@@ -371,12 +377,15 @@ class AirPodsViewModel(
                             loadCurrentStatus()
                             loadEq()
                             loadInstance()
+                            loadATT()
                         }
                     }
 
                     AirPodsNotifications.AIRPODS_DISCONNECTED -> {
+                        attLoad?.cancel()
                         _uiState.update {
                             it.copy(isLocallyConnected = false, battery = emptyList(), controlStates = emptyMap(),
+                                loudSoundReductionEnabled = false, hearingAidData = byteArrayOf(), transparencyData = byteArrayOf(),
                                 customEq = CustomEq(1, 50, 50, 50))
                         }
                     }
@@ -660,69 +669,71 @@ class AirPodsViewModel(
         _uiState.update { it.copy(headTrackingActive = false) }
     }
 
-    fun setATTCharacteristicValue(handle: ATTHandles, value: ByteArray) {
-        when (handle) {
-            ATTHandles.LOUD_SOUND_REDUCTION -> {
-                _uiState.value = _uiState.value.copy(loudSoundReductionEnabled = value[0].toInt() == 0x01)
-            }
-            ATTHandles.HEARING_AID -> {
-                _uiState.value = _uiState.value.copy(hearingAidData = value)
-            }
-            ATTHandles.TRANSPARENCY -> {
-                _uiState.value = _uiState.value.copy(transparencyData = value)
-            }
-        }
-        if (isDemoMode || !isReady) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                service.attManager.writeCharacteristic(handle, value)
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-        }
-    }
+    private val attAccess = Mutex()
+    private var attLoad: kotlinx.coroutines.Job? = null
 
-    fun loadATT() {
-        val loudSoundReduction = service.attManager.getCharacteristic(ATTHandles.LOUD_SOUND_REDUCTION) ?: byteArrayOf()
-        val loudSoundReductionEnabled = if (loudSoundReduction.isNotEmpty()) {
-            loudSoundReduction[0].toInt() == 1
-        } else false
-        val hearingAidData = service.attManager.getCharacteristic(ATTHandles.HEARING_AID) ?: byteArrayOf()
-        val transparencyData = service.attManager.getCharacteristic(ATTHandles.TRANSPARENCY) ?: byteArrayOf()
-        _uiState.update {
-            it.copy(
-                loudSoundReductionEnabled = loudSoundReductionEnabled,
-                transparencyData = transparencyData,
-                hearingAidData = hearingAidData
-            )
-        }
-    }
-
-    fun observeATT() {
-        viewModelScope.launch(Dispatchers.IO) {
-            service.attManager.enableNotification(ATTCCCDHandles.HEARING_AID)
-            service.attManager.enableNotification(ATTCCCDHandles.TRANSPARENCY)
-        }
-        service.attManager.setOnNotificationReceived { handle, value ->
-            if (isDemoMode) return@setOnNotificationReceived
+    private fun applyCharacteristic(handle: ATTHandles, value: ByteArray) {
+        if (value.isEmpty()) return
+        _uiState.update { state ->
             when (handle) {
-                ATTHandles.LOUD_SOUND_REDUCTION.value.toByte() -> {
-                    val loudSoundReductionEnabled = if (value.isNotEmpty()) {
-                        value[0].toInt() == 1
-                    } else false
-                    _uiState.update {
-                        it.copy(loudSoundReductionEnabled = loudSoundReductionEnabled)
-                    }
+                ATTHandles.LOUD_SOUND_REDUCTION -> state.copy(loudSoundReductionEnabled = value[0].toInt() == 1)
+                ATTHandles.HEARING_AID -> state.copy(hearingAidData = value)
+                ATTHandles.TRANSPARENCY -> state.copy(transparencyData = value)
+            }
+        }
+    }
+
+    fun setATTCharacteristicValue(handle: ATTHandles, value: ByteArray) {
+        if (value.isEmpty()) return
+        val data = value.copyOf()
+        if (isDemoMode) return applyCharacteristic(handle, data)
+        val socket = BluetoothConnectionManager.attSocket
+        if (!isReady || socket == null || !_uiState.value.isLocallyConnected) {
+            writeFailed()
+            return
+        }
+        val manager = service.attManager
+        fun current() = isReady && !isDemoMode && manager === service.attManager &&
+            socket === BluetoothConnectionManager.attSocket && _uiState.value.isLocallyConnected
+        viewModelScope.launch {
+            attAccess.withLock {
+                if (!current()) return@withLock
+                val ok = withContext(Dispatchers.IO) { manager.writeCharacteristic(handle, data, expectedSocket = socket) }
+                if (!current()) return@withLock
+                if (ok) applyCharacteristic(handle, data) else writeFailed()
+            }
+        }
+    }
+
+    private fun loadATT() {
+        attLoad?.cancel()
+        if (isDemoMode) return
+        val socket = BluetoothConnectionManager.attSocket ?: return
+        val manager = service.attManager
+        attLoad = viewModelScope.launch {
+            attAccess.withLock {
+                fun current() = !isDemoMode && socket === BluetoothConnectionManager.attSocket
+                for (handle in listOf(ATTHandles.LOUD_SOUND_REDUCTION, ATTHandles.TRANSPARENCY, ATTHandles.HEARING_AID)) {
+                    if (!current()) return@withLock
+                    val data = withContext(Dispatchers.IO) { manager.getCharacteristic(handle, socket) } ?: continue
+                    if (current()) applyCharacteristic(handle, data)
                 }
-                ATTHandles.HEARING_AID.value.toByte() -> {
-                    _uiState.update {
-                        it.copy(hearingAidData = value)
-                    }
+                for (handle in listOf(ATTCCCDHandles.HEARING_AID, ATTCCCDHandles.TRANSPARENCY)) {
+                    if (!current()) return@withLock
+                    withContext(Dispatchers.IO) { manager.enableNotification(handle, socket) }
                 }
-                ATTHandles.TRANSPARENCY.value.toByte() -> {
-                    _uiState.update {
-                        it.copy(transparencyData = value)
-                    }
+            }
+        }
+    }
+
+    private fun observeATT() {
+        val manager = service.attManager
+        manager.setOnNotificationReceived { id, data ->
+            val handle = ATTHandles.entries.firstOrNull { it.value.toByte() == id } ?: return@setOnNotificationReceived
+            val socket = BluetoothConnectionManager.attSocket ?: return@setOnNotificationReceived
+            viewModelScope.launch {
+                if (isReady && !isDemoMode && manager === service.attManager && socket === BluetoothConnectionManager.attSocket) {
+                    applyCharacteristic(handle, data)
                 }
             }
         }

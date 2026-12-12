@@ -9,6 +9,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import me.kavishdevar.librepods.bluetooth.AACPManager
+import me.kavishdevar.librepods.bluetooth.ATTHandles
+import me.kavishdevar.librepods.bluetooth.AttRequests
 import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers as Command
 import me.kavishdevar.librepods.data.ControlCommandRepository
 import me.kavishdevar.librepods.data.CustomEq
@@ -69,6 +71,30 @@ class ListeningRegressionTest {
         assertFalse(manager.customEq.isEnabled())
     }
 
+    @Test fun attOnlyAcceptsRepliesForTheCurrentSessionAndRequest() {
+        val write = byteArrayOf(0x12, 0x1B, 0, 1)
+        val ack = byteArrayOf(0x13)
+        lateinit var session: AttRequests
+        var sent = 0
+        session = AttRequests { packet ->
+            assertArrayEquals(write, packet)
+            session.receive(byteArrayOf(0x1B, 0x1B, 0, 1))
+            session.receive(byteArrayOf(0x0B, 1))
+            if (sent++ == 0) session.receive(ack)
+            else session.receive(byteArrayOf(1, 0x12, 0x1B, 0, 3))
+        }
+        assertArrayEquals(ack, session.exchange(write, 0x13, 100))
+        assertNull(session.exchange(write, 0x13, 100))
+        session.close()
+        session.receive(ack)
+        assertNull(session.exchange(write, 0x13, 100))
+        assertEquals(2, sent)
+        val timeout = AttRequests { }
+        assertNull(timeout.exchange(write, 0x13, 1))
+        timeout.receive(ack)
+        assertNull(timeout.exchange(write, 0x13, 1))
+    }
+
     @Test fun failedWritesLeaveDeviceSettingsUnchanged() {
         val model = AirPodsViewModel()
         val initial = model.uiState.value
@@ -77,10 +103,16 @@ class ListeningRegressionTest {
         model.setAutomaticConnectionEnabled(!initial.automaticConnectionEnabled)
         model.setDynamicEndOfCharge(!initial.dynamicEndOfCharge)
         model.setOffListeningMode(!initial.offListeningMode)
+        model.setATTCharacteristicValue(ATTHandles.LOUD_SOUND_REDUCTION, byteArrayOf(1))
+        model.setATTCharacteristicValue(ATTHandles.HEARING_AID, byteArrayOf(2))
         assertFalse(model.updateEqualizer(CustomEq(2, 0, 50, 100)))
         assertEquals(initial, model.uiState.value)
         model.activateDemoMode()
         assertTrue(model.setName("Demo pair"))
+        model.setATTCharacteristicValue(ATTHandles.LOUD_SOUND_REDUCTION, byteArrayOf())
+        assertTrue(model.uiState.value.loudSoundReductionEnabled)
+        model.setATTCharacteristicValue(ATTHandles.LOUD_SOUND_REDUCTION, byteArrayOf(0))
+        assertFalse(model.uiState.value.loudSoundReductionEnabled)
         model.setAutomaticEarDetectionEnabled(false)
         assertEquals("Demo pair", model.uiState.value.deviceName)
         assertFalse(model.uiState.value.automaticEarDetectionEnabled)

@@ -91,7 +91,6 @@ import me.kavishdevar.librepods.MainActivity
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.StemPressType
-import me.kavishdevar.librepods.bluetooth.ATTHandles
 import me.kavishdevar.librepods.bluetooth.ATTManagerv2
 import me.kavishdevar.librepods.bluetooth.BLEManager
 import me.kavishdevar.librepods.bluetooth.BluetoothConnectionManager
@@ -688,6 +687,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     updateNotificationContent(false)
                     aacpManager.disconnected()
                     BluetoothConnectionManager.aacpSocket = null
+                    attManager.disconnected()
                     BluetoothConnectionManager.attSocket = null
                 }
             }
@@ -2568,25 +2568,27 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         batteryNotification.clear()
                         this@AirPodsService.device = device
                         val xposedRemotePref = XposedRemotePrefProvider.create()
+                        // ATT is optional. Keep AACP available when the vendor hook fails,
+                        // and let the UI load characteristics off the handshake path.
                         val attSocket = if (xposedRemotePref.getBoolean("vendor_id_hook", false)) {
-                            createBluetoothSocket(
-                                adapter,
-                                device,
-                                ParcelUuid.fromString("00000000-0000-0000-0000-000000000000"),
-                                31
-                            )
+                            var candidate: BluetoothSocket? = null
+                            try {
+                                candidate = createBluetoothSocket(
+                                    adapter, device, ParcelUuid.fromString("00000000-0000-0000-0000-000000000000"), 31
+                                )
+                                candidate.connect()
+                                candidate
+                            } catch (e: Exception) {
+                                runCatching { candidate?.close() }
+                                Log.w(TAG, "Optional ATT connection unavailable", e)
+                                null
+                            }
                         } else null
-                        attSocket?.connect()
 
-                        if (attSocket != null) {
-                            attManager.startReader()
-                            attManager.readCharacteristic(ATTHandles.LOUD_SOUND_REDUCTION)
-                            attManager.readCharacteristic(ATTHandles.TRANSPARENCY)
-                            attManager.readCharacteristic(ATTHandles.HEARING_AID)
-                        }
-
-                        BluetoothConnectionManager.aacpSocket = socket
+                        attManager.disconnected()
                         BluetoothConnectionManager.attSocket = attSocket
+                        if (attSocket != null) attManager.startReader()
+                        BluetoothConnectionManager.aacpSocket = socket
 
                         // One settings file can outlive several pairs. Never reuse the last
                         // pair's capabilities or serial numbers while waiting for this pair.
@@ -2654,7 +2656,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 return
             }
             this@AirPodsService.device = device
-            BluetoothConnectionManager.aacpSocket?.let {
+            if (BluetoothConnectionManager.aacpSocket === socket) {
+                fun current() = BluetoothConnectionManager.aacpSocket === socket
                 aacpManager.sendPacket(aacpManager.createHandshakePacket())
                 aacpManager.sendSetFeatureFlagsPacket()
                 aacpManager.sendNotificationRequest()
@@ -2662,17 +2665,23 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 aacpManager.sendRequestProximityKeys((AACPManager.Companion.ProximityKeyType.IRK.value + AACPManager.Companion.ProximityKeyType.ENC_KEY.value).toByte())
                 CoroutineScope(Dispatchers.IO).launch {
                     delay(200)
+                    if (!current()) return@launch
                     aacpManager.sendPacket(aacpManager.createHandshakePacket())
                     delay(200)
+                    if (!current()) return@launch
                     aacpManager.sendSetFeatureFlagsPacket()
                     delay(200)
+                    if (!current()) return@launch
                     aacpManager.sendNotificationRequest()
                     delay(200)
+                    if (!current()) return@launch
                     aacpManager.sendSomePacketIDontKnowWhatItIs()
                     delay(200)
+                    if (!current()) return@launch
                     aacpManager.sendRequestProximityKeys((AACPManager.Companion.ProximityKeyType.IRK.value + AACPManager.Companion.ProximityKeyType.ENC_KEY.value).toByte())
                     if (!handleIncomingCallOnceConnected) startHeadTracking() else handleIncomingCall()
                     Handler(Looper.getMainLooper()).postDelayed({
+                        if (!current()) return@postDelayed
                         aacpManager.sendPacket(aacpManager.createHandshakePacket())
                         aacpManager.sendSetFeatureFlagsPacket()
                         aacpManager.sendNotificationRequest()
@@ -2688,10 +2697,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
                     setupStemActions()
 
-                    while (socket.isConnected) {
+                    while (current() && socket.isConnected) {
                         try {
                             val buffer = ByteArray(1024)
-                            val bytesRead = it.inputStream.read(buffer)
+                            val bytesRead = socket.inputStream.read(buffer)
+                            if (!current()) return@launch
                             var data: ByteArray
                             if (bytesRead > 0) {
                                 data = buffer.copyOfRange(0, bytesRead)
@@ -2724,6 +2734,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                 return@launch
                             }
                         } catch (e: Exception) {
+                            if (!current()) return@launch
                             Log.w(TAG, "Error reading data, we have probably disconnected.")
                             e.printStackTrace()
                             sendBroadcast(Intent(AirPodsNotifications.AIRPODS_DISCONNECTED).apply {
@@ -2734,6 +2745,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         }
 
                     }
+                    if (!current()) return@launch
                     Log.d("AirPods Service", "socket closed")
 //                        isConnectedLocally = false
                     aacpManager.disconnected()
@@ -2792,6 +2804,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         aacpManager.disconnected()
 
         BluetoothConnectionManager.aacpSocket = null
+        attManager.disconnected()
         BluetoothConnectionManager.attSocket = null
 
         updateNotificationContent(false)
@@ -3029,6 +3042,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     @SuppressLint("MissingPermission")
     override fun onDestroy() {
+        if (::attManager.isInitialized) attManager.disconnected()
         clearPacketLogs()
         Log.d(TAG, "Service stopped is being destroyed for some reason!")
 
