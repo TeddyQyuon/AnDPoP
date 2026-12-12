@@ -105,7 +105,7 @@ internal fun MyDevices(
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(pair.deviceName, style = AndpopType.titleSmall, color = if (current) p.onPc else p.on)
-                    Text(listOfNotNull(pair.instance?.model?.name, stringResource(profile?.title ?: R.string.custom))
+                    Text(listOfNotNull(compactModelName(pair.instance?.model), stringResource(profile?.title ?: R.string.custom))
                         .joinToString(" · "), style = AndpopType.supporting, color = if (current) p.onPc else p.on2)
                     Text(stringResource(if (current) R.string.andpop_connected else R.string.devices_select),
                         style = AndpopType.label, color = if (current) p.onPc else p.pri)

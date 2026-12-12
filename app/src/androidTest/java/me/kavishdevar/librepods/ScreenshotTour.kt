@@ -8,8 +8,14 @@ import me.kavishdevar.librepods.presentation.theme.Landscape
 import me.kavishdevar.librepods.presentation.theme.LocalLandscape
 import me.kavishdevar.librepods.presentation.theme.privateId
 import android.os.Environment
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import me.kavishdevar.librepods.presentation.navigation.HomeLayout
+import me.kavishdevar.librepods.presentation.components.StyledScaffold
+import me.kavishdevar.librepods.presentation.screens.CALL_ACTION_HANG_UP
+import me.kavishdevar.librepods.presentation.screens.CALL_ACTION_MUTE
+import me.kavishdevar.librepods.presentation.screens.onboarding.PermissionsPage
+import me.kavishdevar.librepods.presentation.screens.onboarding.PrivacyPolicyPage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -21,7 +27,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import me.kavishdevar.librepods.presentation.navigation.Screen
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -135,13 +140,16 @@ class ScreenshotTour {
         var screen by mutableStateOf(0)
         compose.setContent {
             LibrePodsTheme(darkTheme = dark, m3eEnabled = true, tint = tint) {
-                Box(Modifier.fillMaxSize()) {
-                    when (screen) {
-                        0 -> Dashboard(pro2(charging = true, mode = 2))
-                        1 -> Dashboard(pro2(charging = false, mode = 3), caseCharging = false, caseLevel = 64)
-                        2 -> Dashboard(max())
-                        3 -> Dashboard(AirPodsUiState(deviceName = "Qyuon’s AirPods Pro", connectionSuccessful = true), connected = false, caseLevel = null)
-                        else -> Dashboard(AirPodsUiState(), connected = false, caseLevel = null)
+                val stack = remember { mutableStateListOf<Screen>(Screen.Dashboard) }
+                HomeLayout(stack, connected = screen < 3) {
+                    key(screen, tint) {
+                        when (screen) {
+                            0 -> Dashboard(pro2(charging = true, mode = 2))
+                            1 -> Dashboard(pro2(charging = false, mode = 3), caseCharging = false, caseLevel = 64)
+                            2 -> Dashboard(max())
+                            3 -> Dashboard(AirPodsUiState(deviceName = "Qyuon’s AirPods Pro", connectionSuccessful = true), connected = false, caseLevel = null)
+                            else -> Dashboard(AirPodsUiState(), connected = false, caseLevel = null)
+                        }
                     }
                 }
             }
@@ -285,12 +293,50 @@ class ScreenshotTour {
         }
     }
 
+    @Test fun deviceDetails() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Accessibility)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true, tint = AndpopTint.Iris) {
+                NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        save("detail-accessibility")
+        val pages = buildList<Pair<Screen, String>> {
+            add(Screen.MicrophoneSettings to "microphone")
+            add(Screen.LongPress("Right") to "right-stem")
+            add(Screen.AdaptiveStrength to "adaptive")
+            add(Screen.CallControl(CALL_ACTION_MUTE) to "mute")
+            add(Screen.CallControl(CALL_ACTION_HANG_UP) to "hang-up")
+            add(Screen.VersionInfo to "firmware")
+            add(Screen.HearingProtection to "protection")
+            if (!BuildConfig.PLAY_BUILD) {
+                add(Screen.TransparencyCustomization to "transparency")
+                add(Screen.HearingAid to "hearing")
+                add(Screen.HearingAidAdjustments to "adjustments")
+                add(Screen.UpdateHearingTest to "hearing-test")
+            }
+            add(Screen.HeadTracking to "head-tracking")
+            add(Screen.Troubleshooting to "troubleshooting")
+            add(Screen.OpenSourceLicenses to "licenses")
+            add(Screen.Rename to "rename")
+        }
+        for ((page, name) in pages) {
+            compose.runOnIdle { stack[1] = page }
+            save("detail-$name")
+            compose.runOnIdle { check(stack.last() == page) }
+        }
+    }
+
     @Test fun settingsScreen() {
         var dark by mutableStateOf(true)
         compose.setContent {
             CompositionLocalProvider(LocalAndpopAppearance provides AndpopAppearance.Dark) {
                 LibrePodsTheme(darkTheme = dark, m3eEnabled = true, tint = AndpopTint.Glacier) {
-                    AppSettingsScreen(navigateToTroubleshooting = {}, navigateToOpenSourceLicenses = {})
+                    val stack = remember { mutableStateListOf<Screen>(Screen.Dashboard, Screen.AppSettings) }
+                    HomeLayout(stack, connected = true) {
+                        AppSettingsScreen(navigateToTroubleshooting = {}, navigateToOpenSourceLicenses = {})
+                    }
                 }
             }
         }
@@ -302,8 +348,21 @@ class ScreenshotTour {
     }
 
     @Test fun onboardingPages() {
-        compose.setContent { OnboardingScreen {} }
+        var page by mutableStateOf(0)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true) {
+                when (page) {
+                    0 -> OnboardingScreen {}
+                    1 -> PrivacyPolicyPage(onForward = {})
+                    else -> PermissionsPage(onBackward = {}, onForward = {})
+                }
+            }
+        }
         save("app-12-onboarding-welcome")
+        compose.runOnIdle { page = 1 }
+        save("setup-privacy")
+        compose.runOnIdle { page = 2 }
+        save("setup-permissions")
     }
 
     @Test fun detailScreensForStore() {
@@ -311,13 +370,16 @@ class ScreenshotTour {
         val demoModel = AirPodsViewModel().apply { setDemoMode(true) }
         compose.setContent {
             LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Glacier) {
-                when (page) {
-                    0 -> LongPress(viewModel = demoModel, name = "Left")
-                    else -> EqualizerScreen(
-                        state = demoState,
-                        setCustomEqEnabled = {},
-                        setCustomEq = { _, _, _ -> },
-                    )
+                val title = androidx.compose.ui.res.stringResource(if (page == 0) R.string.andpop_left_bud else R.string.equalizer)
+                StyledScaffold(title = title, showBackButton = true) {
+                    when (page) {
+                        0 -> LongPress(viewModel = demoModel, name = "Left")
+                        else -> EqualizerScreen(
+                            state = demoState,
+                            setCustomEqEnabled = {},
+                            setCustomEq = { _, _, _ -> },
+                        )
+                    }
                 }
             }
         }

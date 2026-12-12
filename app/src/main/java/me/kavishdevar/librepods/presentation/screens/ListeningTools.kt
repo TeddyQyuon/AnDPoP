@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
@@ -52,7 +53,7 @@ internal fun ListeningTools(
 ) {
     key(store) {
         when (screen) {
-            Screen.Find -> FindNearby(model, state)
+            Screen.Find -> key(state.isDemoMode, state.caseBattery.deviceAddress, state.actualModel) { FindNearby(model, state) }
             Screen.History -> BatteryHistory(store, state)
             Screen.Routines -> Routines(store, model, state, connected)
             else -> Unit
@@ -66,6 +67,7 @@ private fun FindNearby(model: AirPodsViewModel, state: AirPodsUiState) {
     var pulse by rememberSaveable { mutableStateOf(false) }
     var found by rememberSaveable { mutableStateOf(false) }
     val signal by produceState<Int?>(null, model, found) {
+        value = null
         while (!found) {
             value = model.nearbySignal()
             delay(1000)
@@ -76,8 +78,9 @@ private fun FindNearby(model: AirPodsViewModel, state: AirPodsUiState) {
             rememberInfiniteTransition(label = "Pulse").animateFloat(0f, 1f,
                 infiniteRepeatable(tween(1700, easing = LinearEasing)), label = "Radius").value
         } else 0f
-        Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(224.dp)) {
+        val diameter = if (LocalConfiguration.current.screenHeightDp <= 700) 168.dp else 224.dp
+        Box(Modifier.fillMaxWidth().height(diameter + 16.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(diameter)) {
                 val radius = size.minDimension / 2
                 for (i in 1..4) drawCircle(p.pri.copy(alpha = .22f), radius * i / 4, style = Stroke(1.dp.toPx()))
                 if (wave > 0f) drawCircle(p.pri.copy(alpha = 1f - wave), radius * wave, style = Stroke(3.dp.toPx()))
@@ -117,7 +120,7 @@ private fun BatteryHistory(store: ListeningStore, state: AirPodsUiState) {
                 { selection = it }, Modifier.padding(top = 16.dp))
         }
         AndpopSegmentedRow(listOf(stringResource(R.string.tool_today), stringResource(R.string.tool_week)),
-            period, { period = it }, Modifier.padding(vertical = 16.dp))
+            period, { period = it }, Modifier.padding(vertical = 12.dp))
         // Roll Today over at local midnight even when no new battery packet arrives.
         val now by produceState(System.currentTimeMillis()) {
             while (true) {
@@ -159,7 +162,8 @@ private fun ReadingChart(points: List<Reading>, part: Pair<DeviceArtKind, Int>, 
                     Text(value(current), color = p.on, style = AndpopType.pageTitle)
                 }
             }
-            Canvas(Modifier.fillMaxWidth().height(160.dp).padding(8.dp).pointerInput(points) {
+            val height = if (LocalConfiguration.current.screenHeightDp <= 700) 104.dp else 160.dp
+            Canvas(Modifier.fillMaxWidth().height(height).padding(8.dp).pointerInput(points) {
                 detectTapGestures { tap -> index = points.indices.minBy { kotlin.math.abs(fraction(it) * size.width - tap.x) } }
             }) {
                 fun point(i: Int) = Offset(fraction(i) * size.width, size.height * (1f - points[i].level / 100f))

@@ -2,6 +2,9 @@
 package me.kavishdevar.librepods.presentation.screens
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -104,11 +107,13 @@ internal fun SoundScreen(model: AirPodsViewModel, state: AirPodsUiState, navigat
                         ListeningProfile.Commute -> AndpopIcons.ModeAdaptive
                         ListeningProfile.Voices -> AndpopIcons.Chat
                     }
-                    AndpopCard(Modifier.selectable(selected, role = Role.RadioButton) { profile.applyTo(model) },
-                        color = if (selected) p.pc else p.s1.copy(alpha = .80f)) {
+                    val shape = RoundedCornerShape(24.dp)
+                    AndpopCard(Modifier.clip(shape).border(1.dp, if (selected) p.pri else p.line2, shape)
+                        .selectable(selected, role = Role.RadioButton) { profile.applyTo(model) },
+                        shape = shape, color = if (selected) p.pc else p.s1.copy(alpha = .80f)) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Icon(icon, null, Modifier.size(23.dp), tint = if (selected) p.onPc else p.pri)
+                            if (!large) Icon(icon, null, Modifier.size(23.dp), tint = if (selected) p.onPc else p.pri)
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(profile.title), color = if (selected) p.onPc else p.on, style = AndpopType.titleSmall)
                                 Text(stringResource(profile.description), color = if (selected) p.onPc else p.on2, style = AndpopType.supporting)

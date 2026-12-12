@@ -142,6 +142,40 @@ class ListeningRegressionTest {
         compose.runOnIdle { assertEquals(Screen.Devices, stack.last()) }
     }
 
+    @Test fun soundOpensEqualizerAndAccessibleSlidersUpdateResetAndDisable() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Sound)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = false, m3eEnabled = true) {
+                me.kavishdevar.librepods.presentation.navigation.NavigationRoot(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        fun tap(id: Int) = compose.onNodeWithText(context.getString(id)).performScrollTo().performClick()
+        tap(R.string.equalizer)
+        tap(R.string.custom)
+        val bands = listOf(R.string.andpop_eq_low, R.string.andpop_eq_mid, R.string.andpop_eq_high)
+        for ((i, label) in bands.withIndex()) {
+            compose.onNodeWithContentDescription(context.getString(label)).performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) {
+                    it((i + 3).toFloat())
+                }
+        }
+        compose.runOnIdle {
+            val eq = model.uiState.value.customEq
+            assertTrue(eq.isEnabled())
+            assertEquals(listOf(3, 4, 5), listOf(eq.low, eq.mid, eq.high).map(::eqStepFromValue))
+        }
+        tap(R.string.reset)
+        compose.runOnIdle {
+            val eq = model.uiState.value.customEq
+            assertEquals(listOf(50, 50, 50), listOf(eq.low, eq.mid, eq.high))
+        }
+        tap(R.string.recommended)
+        compose.onNodeWithContentDescription(context.getString(R.string.andpop_eq_low)).assertDoesNotExist()
+        compose.runOnIdle { assertFalse(model.uiState.value.customEq.isEnabled()) }
+    }
+
     @Test fun findPulseFoundAndResetDoNotSimulateDistance() {
         val model = AirPodsViewModel().apply { activateDemoMode() }
         val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Find)

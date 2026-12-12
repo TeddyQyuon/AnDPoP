@@ -381,6 +381,13 @@ private fun DashboardTopBar(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+internal fun compactModelName(model: AirPodsBase?): String? = when (model) {
+    is AirPodsPro2USBC -> stringResource(R.string.andpop_pro2_usb)
+    is AirPodsPro2Lightning -> stringResource(R.string.andpop_pro2_lightning)
+    else -> model?.name
+}
+
+@Composable
 private fun HeroCard(
     title: String,
     model: AirPodsBase?,
@@ -410,11 +417,7 @@ private fun HeroCard(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 StatusPill(status.first, status.second, pulsing = status.third)
-                val modelLabel = when (model) {
-                    is AirPodsPro2USBC -> stringResource(R.string.andpop_pro2_usb)
-                    is AirPodsPro2Lightning -> stringResource(R.string.andpop_pro2_lightning)
-                    else -> model?.name
-                }
+                val modelLabel = compactModelName(model)
                 if (!modelLabel.isNullOrBlank()) {
                     Text(modelLabel, color = palette.on, style = AndpopType.caption)
                 }

@@ -174,7 +174,7 @@ internal fun AndpopRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        RowLeading(icon, iconChip)
+        if (!large) RowLeading(icon, iconChip)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = palette.on, style = AndpopType.body)
             if (!supporting.isNullOrBlank()) Text(supporting, color = palette.on2, style = AndpopType.supporting)
@@ -207,6 +207,7 @@ internal fun AndpopSwitchRow(
     enabled: Boolean = true,
 ) {
     val palette = LocalAndpopPalette.current
+    val large = LocalDensity.current.fontScale >= 1.6f
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f))
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
@@ -214,12 +215,13 @@ internal fun AndpopSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        RowLeading(icon, iconChip)
+        if (!large) RowLeading(icon, iconChip)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = palette.on, style = AndpopType.body)
             if (!supporting.isNullOrBlank()) Text(supporting, color = palette.on2, style = AndpopType.supporting)
+            if (large) AndpopSwitch(checked, enabled)
         }
-        AndpopSwitch(checked, enabled)
+        if (!large) AndpopSwitch(checked, enabled)
     }
 }
 
