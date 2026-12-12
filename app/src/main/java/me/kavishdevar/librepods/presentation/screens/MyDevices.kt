@@ -114,7 +114,7 @@ internal fun MyDevices(
             AndpopGroup {
                 row { shape -> AndpopRow(shape, stringResource(R.string.devices_rename), icon = AndpopIcons.Edit,
                     onClick = { navigate(Screen.Rename) }) }
-                row { shape -> AndpopRow(shape, stringResource(R.string.tool_nearby), icon = AndpopIcons.Bluetooth,
+                row { shape -> AndpopRow(shape, stringResource(R.string.tool_nearby), icon = AndpopIcons.Radar,
                     onClick = { navigate(Screen.Find) }) }
                 row { shape -> AndpopRow(shape, stringResource(R.string.andpop_all_device_settings), icon = AndpopIcons.Tune,
                     onClick = { navigate(Screen.AirPodsSettings) }) }

@@ -36,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.components.AndpopCard
+import me.kavishdevar.librepods.presentation.components.AndpopSliderRow
 import me.kavishdevar.librepods.presentation.theme.*
 import kotlin.math.roundToInt
 
@@ -43,6 +45,24 @@ import kotlin.math.roundToInt
 internal fun WallpaperPicker() {
     val art = LocalLandscape.current ?: return
     key(art.owner) { ProfilePicker(art) }
+}
+
+@Composable
+internal fun WallpaperOpacity() {
+    val art = LocalLandscape.current ?: return
+    AndpopCard {
+        AndpopSliderRow(
+            title = stringResource(R.string.scene_opacity_label),
+            valueText = stringResource(R.string.andpop_percent_value, (art.opacity * 100).roundToInt()),
+            value = art.opacity,
+            onValueChange = { art.opacity = it },
+            valueRange = .10f.. .95f,
+            steps = 16,
+            onValueChangeFinished = art::saveOpacity,
+            startLabel = stringResource(R.string.scene_clear),
+            endLabel = stringResource(R.string.scene_frosted),
+        )
+    }
 }
 
 private val frameSaver = listSaver<Framing, Float>(
@@ -152,11 +172,6 @@ private fun ProfilePicker(art: Landscape) {
             repeat(columns - scenes.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    Text(stringResource(R.string.scene_opacity, (art.opacity * 100).roundToInt()),
-        Modifier.padding(top = 15.dp), color = p.on, style = AndpopType.bodySmall)
-    val opacityLabel = stringResource(R.string.scene_opacity_label)
-    Slider(modifier = Modifier.semantics { contentDescription = opacityLabel }, value = art.opacity, onValueChange = { art.opacity = it }, valueRange = .10f.. .95f,
-        steps = 16, onValueChangeFinished = art::saveOpacity)
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.scene_remove)) },
         text = { Text(stringResource(R.string.scene_original)) },

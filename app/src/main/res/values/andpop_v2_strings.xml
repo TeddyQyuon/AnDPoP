@@ -425,4 +425,8 @@
     <string name="tool_restore_buds">Show both</string>
     <string name="tool_eq_summary">Low %1$d, mid %2$d, high %3$d</string>
     <string name="tool_send_failed">Could not send all changes. Check the connection and try again.</string>
+    <string name="scene_panel">Battery panel</string>
+    <string name="scene_clear">Clear</string>
+    <string name="scene_frosted">Frosted</string>
+    <string name="scene_clear_search">Clear search</string>
 </resources>

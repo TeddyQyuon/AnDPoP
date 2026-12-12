@@ -119,9 +119,9 @@ internal fun DashboardDeviceSettings(
 internal fun DashboardTools(connected: Boolean, modes: Boolean, open: (DashboardDeviceControl) -> Unit) {
     val p = LocalAndpopPalette.current
     val tools = buildList {
-        add(Triple(DashboardDeviceControl.Find, R.string.tool_find, AndpopIcons.Bluetooth))
-        add(Triple(DashboardDeviceControl.History, R.string.tool_history, AndpopIcons.Battery))
-        if (connected && modes) add(Triple(DashboardDeviceControl.Routines, R.string.tool_routines, AndpopIcons.Auto))
+        add(Triple(DashboardDeviceControl.Find, R.string.tool_find, AndpopIcons.Radar))
+        add(Triple(DashboardDeviceControl.History, R.string.tool_history, AndpopIcons.Trend))
+        if (connected && modes) add(Triple(DashboardDeviceControl.Routines, R.string.tool_routines, AndpopIcons.Clock))
     }
     val large = LocalDensity.current.fontScale >= 1.3f
     @Composable fun tool(index: Int, modifier: Modifier) {

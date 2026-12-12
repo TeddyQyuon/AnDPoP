@@ -71,6 +71,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -365,15 +367,14 @@ internal fun AndpopDetailPage(
     scrollState: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalAndpopPalette.current
     Box(modifier.fillMaxSize()) {
         me.kavishdevar.librepods.presentation.theme.LandscapeLayer()
         Column(
-        Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(scrollState).padding(horizontal = 16.dp),
-    ) {
-        AndpopPageHeader(title, subtitle)
-        content()
-        Spacer(Modifier.height(32.dp))
+            Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(scrollState).padding(horizontal = 16.dp),
+        ) {
+            AndpopPageHeader(title, subtitle)
+            content()
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
@@ -630,7 +631,7 @@ internal fun AndpopSliderRow(
     val palette = LocalAndpopPalette.current
     Column(modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.45f).padding(horizontal = 16.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = palette.on, style = AndpopType.body)
+            Text(title, Modifier.weight(1f), color = palette.on, style = AndpopType.body)
             Text(valueText, color = palette.pri, style = AndpopType.section)
         }
         Row(
@@ -646,7 +647,10 @@ internal fun AndpopSliderRow(
                 valueRange = valueRange,
                 steps = steps,
                 enabled = enabled,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics {
+                    contentDescription = title
+                    stateDescription = valueText
+                },
                 colors = SliderDefaults.colors(
                     thumbColor = palette.pri,
                     activeTrackColor = palette.pri,

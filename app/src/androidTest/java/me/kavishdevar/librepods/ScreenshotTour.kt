@@ -178,23 +178,34 @@ class ScreenshotTour {
     }
 
     @OptIn(ExperimentalTestApi::class)
-    @Test fun tabletAndLargeText() {
+    @Test fun tabletHistory() {
         val model = AirPodsViewModel().apply { activateDemoMode() }
         val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.History)
-        var tablet by mutableStateOf(true)
         compose.setContent {
-            val config = if (tablet) DeviceConfigurationOverride.ForcedSize(DpSize(960.dp, 680.dp))
-                else DeviceConfigurationOverride.FontScale(2f)
-            DeviceConfigurationOverride(config) {
-                LibrePodsTheme(darkTheme = !tablet, m3eEnabled = true, tint = AndpopTint.Glacier) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(960.dp, 680.dp))) {
+                LibrePodsTheme(darkTheme = false, m3eEnabled = true, tint = AndpopTint.Glacier) {
                     NavigationRoot(backStack = stack, airPodsViewModel = model)
                 }
             }
         }
         save("gallery-tablet-history-light")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        compose.onNodeWithContentDescription(context.getString(R.string.andpop_account)).assertExists()
-        compose.runOnIdle { tablet = false; stack[1] = Screen.Sound }
+        compose.onNodeWithContentDescription(context.getString(R.string.andpop_account)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.tool_week)).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun largeTextTabs() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard, Screen.Sound)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) {
+                LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Glacier) {
+                    NavigationRoot(backStack = stack, airPodsViewModel = model)
+                }
+            }
+        }
         save("gallery-sound-200")
         for (label in listOf(R.string.tool_device, R.string.andpop_sound, R.string.settings)) {
             compose.onNodeWithContentDescription(context.getString(label)).assertIsDisplayed()

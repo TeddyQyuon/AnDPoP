@@ -54,12 +54,12 @@ internal fun HomeLayout(stack: SnapshotStateList<Screen>, connected: Boolean, co
             val tabs = buildList {
                 add(Triple(Screen.Dashboard, R.string.tool_device, AndpopIcons.Buds))
                 if (connected) add(Triple(Screen.Sound, R.string.andpop_sound, AndpopIcons.ModeAdaptive))
-                add(Triple(Screen.AppSettings, R.string.settings, AndpopIcons.Tune))
+                add(Triple(Screen.AppSettings, R.string.settings, AndpopIcons.Settings))
             }
             val shape = RoundedCornerShape(40.dp)
             Row(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                    .padding(horizontal = 15.dp, vertical = 5.dp)
                     .clip(shape).background(p.s1).border(1.dp, p.line2, shape).padding(5.dp).selectableGroup(),
             ) {
                 tabs.forEach { (target, label, icon) ->

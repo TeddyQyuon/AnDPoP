@@ -119,7 +119,7 @@ class ListeningRegressionTest {
         compose.onNodeWithText(context.getString(R.string.scene_none)).assertExists()
         val title = context.getString(R.string.devices_title)
         compose.onNode(hasSetTextAction()).performTextReplacement(title)
-        compose.onNodeWithText(title).performScrollTo().performClick()
+        compose.onNode(hasText(title) and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(Screen.Devices, stack.last()) }
     }
 

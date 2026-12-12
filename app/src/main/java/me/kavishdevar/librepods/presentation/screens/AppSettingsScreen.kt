@@ -159,11 +159,12 @@ fun AppSettingsScreen(
         androidx.compose.material3.OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
             placeholder = { Text(stringResource(R.string.scene_search)) },
+            leadingIcon = { Icon(AndpopIcons.Search, null) },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             shape = RoundedCornerShape(16.dp),
             trailingIcon = {
                 if (query.isNotEmpty()) androidx.compose.material3.IconButton(onClick = { query = "" }) {
-                    Icon(AndpopIcons.Close, stringResource(android.R.string.cancel))
+                    Icon(AndpopIcons.Close, stringResource(R.string.scene_clear_search))
                 }
             },
         )
@@ -176,11 +177,20 @@ fun AppSettingsScreen(
                 selectedIndex = current.ordinal, onSelect = { setAppearance(AndpopAppearance.entries[it]) },
             )
         }
-        if (matches(R.string.scene_title, R.string.scene_opacity, R.string.scene_choose, R.string.scene_photo) ||
+        if (matches(R.string.scene_title, R.string.scene_choose, R.string.scene_photo, R.string.scene_edit, R.string.scene_remove) ||
             me.kavishdevar.librepods.presentation.theme.Scene.entries.any { matches(it.label) }) {
             AndpopSectionHeader(stringResource(R.string.scene_title))
             WallpaperPicker()
         }
+        if (matches(R.string.scene_panel, R.string.scene_opacity_label, R.string.scene_clear, R.string.scene_frosted)) {
+            AndpopSectionHeader(stringResource(R.string.scene_panel))
+            WallpaperOpacity()
+        }
+        if (matches(R.string.andpop_color) || AndpopTint.entries.any { matches(it.label) }) {
+            AndpopSectionHeader(stringResource(R.string.andpop_color))
+            ColorPicker()
+        }
+
         val showDevices = navigateToDevices != null && matches(R.string.devices_title, R.string.andpop_bluetooth_settings)
         val showRoutines = navigateToRoutines != null && matches(R.string.tool_routines, R.string.tool_profiles)
         if (showDevices || showRoutines) {
@@ -191,16 +201,11 @@ fun AppSettingsScreen(
                         onClick = navigateToDevices)
                 }
                 if (showRoutines) row { shape ->
-                    AndpopRow(shape, stringResource(R.string.tool_routines), icon = AndpopIcons.Auto,
+                    AndpopRow(shape, stringResource(R.string.tool_routines), icon = AndpopIcons.Clock,
                         onClick = navigateToRoutines)
                 }
             }
         }
-        if (matches(R.string.andpop_color) || AndpopTint.entries.any { matches(it.label) }) {
-            AndpopSectionHeader(stringResource(R.string.andpop_color))
-            ColorPicker()
-        }
-
         if (state.connectionSuccessful) {
             if (matches(R.string.andpop_widget_and_popups, R.string.show_phone_battery_in_widget, R.string.show_phone_battery_in_widget_description, R.string.show_bottom_sheet_popup, R.string.show_bottom_sheet_popup_description, R.string.show_island_popup, R.string.show_island_popup_description, R.string.andpop_overlay_needed, R.string.andpop_allow)) {
                 AndpopSectionHeader(stringResource(R.string.andpop_widget_and_popups))
@@ -279,8 +284,9 @@ fun AppSettingsScreen(
                     }
                 }
             }
-            if (matches(R.string.ear_detection) && !BuildConfig.PLAY_BUILD &&
-                context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED
+            if (!BuildConfig.PLAY_BUILD &&
+                context.checkSelfPermission("android.permission.BLUETOOTH_PRIVILEGED") == PackageManager.PERMISSION_GRANTED &&
+                matches(R.string.ear_detection, R.string.disconnect_when_not_wearing, R.string.disconnect_when_not_wearing_description)
             ) {
                 AndpopSectionHeader(stringResource(R.string.ear_detection))
                 AndpopGroup {
