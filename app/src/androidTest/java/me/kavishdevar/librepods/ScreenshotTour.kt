@@ -8,6 +8,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import me.kavishdevar.librepods.presentation.navigation.AppNavGraph
+import me.kavishdevar.librepods.presentation.navigation.Screen
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -149,6 +152,25 @@ class ScreenshotTour {
         save("app-07-dashboard-graphite-dark")
         compose.runOnIdle { screen = 0; dark = false; tint = AndpopTint.Wallpaper }
         save("app-08-dashboard-wallpaper-light")
+    }
+
+    @Test fun listeningTour() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true, tint = AndpopTint.Wallpaper) {
+                AppNavGraph(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        save("gallery-device")
+        for ((screen, name) in listOf(Screen.Sound to "sound", Screen.History to "history",
+            Screen.Find to "find", Screen.Routines to "routines")) {
+            compose.runOnIdle {
+                if (stack.size > 1) stack.removeAt(stack.lastIndex)
+                stack.add(screen)
+            }
+            save("gallery-" + name)
+        }
     }
 
     @Test fun settingsScreen() {

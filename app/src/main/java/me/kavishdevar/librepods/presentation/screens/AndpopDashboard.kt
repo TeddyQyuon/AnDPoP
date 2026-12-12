@@ -15,9 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import me.kavishdevar.librepods.presentation.theme.LandscapeLayer
-import me.kavishdevar.librepods.presentation.theme.LocalLandscape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -186,8 +184,7 @@ internal fun DashboardContent(
 ) {
     val palette = LocalAndpopPalette.current
     val model = state.instance?.model
-    val headphones = state.modelName.startsWith("AirPods Max") ||
-        state.battery.any { it.component == BatteryComponent.HEADPHONES }
+    val headphones = state.isHeadphones()
     val battery = dashboardBattery(state, connected, headphones, caseReading, caseCurrent)
     var showBattery by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(battery.isEmpty()) {
@@ -212,7 +209,12 @@ internal fun DashboardContent(
                 .verticalScroll(scroll)
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         ) {
-            DashboardTopBar(onAccount, onAppSettings, accountInitials)
+            DashboardTopBar(
+                onAccount = onAccount,
+                onSettings = if (connected) ({ onDeviceControl(DashboardDeviceControl.Advanced) }) else onAppSettings,
+                settingsLabel = stringResource(if (connected) R.string.andpop_all_device_settings else R.string.settings),
+                accountInitials = accountInitials,
+            )
 
             if (state.isDemoMode && onExitDemo != null) {
                 InfoBanner(
@@ -319,7 +321,8 @@ private fun DashboardLoadingSkeleton() {
 @Composable
 private fun DashboardTopBar(
     onAccount: () -> Unit,
-    onAppSettings: () -> Unit,
+    onSettings: () -> Unit,
+    settingsLabel: String,
     accountInitials: String? = null,
 ) {
     val palette = LocalAndpopPalette.current
@@ -350,9 +353,9 @@ private fun DashboardTopBar(
                 }
             }
         }
-        IconButton(onClick = onAppSettings) {
+        IconButton(onClick = onSettings) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(palette.s2), contentAlignment = Alignment.Center) {
-                Icon(AndpopIcons.Tune, stringResource(R.string.settings), Modifier.size(22.dp), tint = palette.on)
+                Icon(AndpopIcons.Tune, settingsLabel, Modifier.size(22.dp), tint = palette.on)
             }
         }
     }
@@ -368,18 +371,8 @@ private fun HeroCard(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalAndpopPalette.current
-    val shape = RoundedCornerShape(28.dp)
-    val landscape = LocalLandscape.current
-    val glass = landscape?.opacity ?: .35f
-    val contrast = if (landscape?.scene == me.kavishdevar.librepods.presentation.theme.Scene.Photo) .72f else .32f
-    val alpha = contrast + (1f - contrast) * glass
-    Column(
-        Modifier.fillMaxWidth().clip(shape)
-            .background(palette.s1.copy(alpha = alpha))
-            .border(1.dp, palette.on.copy(alpha = 0.07f), shape)
-            .padding(start = 16.dp, end = 12.dp, top = 18.dp, bottom = 4.dp),
-    ) {
-        Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .then(if (rename != null) Modifier.clickable(onClick = rename) else Modifier),

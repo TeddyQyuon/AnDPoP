@@ -105,7 +105,7 @@ internal fun rememberListeningStore(model: AirPodsViewModel, state: AirPodsUiSta
         ListeningStore(if (persistent) prefs else null, "listening_" + owner + "_" + privateId(address.orEmpty()) + "_")
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(store, connected, lifecycle) {
+    LaunchedEffect(store, connected, lifecycle, state.caseBattery.deviceAddress) {
         if (!connected) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {

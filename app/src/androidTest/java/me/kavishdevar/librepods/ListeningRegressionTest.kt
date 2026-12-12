@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package me.kavishdevar.librepods
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import me.kavishdevar.librepods.data.Capability
+import me.kavishdevar.librepods.presentation.navigation.AppNavGraph
+import me.kavishdevar.librepods.presentation.navigation.Screen
+import me.kavishdevar.librepods.presentation.screens.*
+import me.kavishdevar.librepods.presentation.theme.*
+import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
+import me.kavishdevar.librepods.presentation.viewmodel.demoState
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import java.time.LocalDateTime
+
+class ListeningRegressionTest {
+    @get:Rule val compose = createComposeRule()
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test fun galleryHasNineImagesAndZoomCoversBothOrientations() {
+        val builtIn = Scene.entries.filter { it != Scene.Photo }
+        assertEquals(9, builtIn.map { it.photo }.distinct().size)
+        builtIn.forEach { assertNotNull(context.getDrawable(it.photo)) }
+        val bitmap = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888)
+        assertEquals(100f to 0f, overscan(bitmap, 100f, 200f, 1f))
+        assertEquals(0f to 50f, overscan(bitmap, 300f, 100f, 1f))
+        assertEquals(150f to 150f, overscan(bitmap, 300f, 100f, 2f))
+    }
+
+    @Test fun profilesReflectDeviceStateAndRespectCapabilities() {
+        val model = AirPodsViewModel()
+        assertFalse(ListeningProfile.Focus.applyTo(model))
+        model.activateDemoMode()
+        for (profile in ListeningProfile.entries) {
+            assertTrue(profile.applyTo(model))
+            val state = model.uiState.value
+            assertEquals(listOf(profile), ListeningProfile.entries.filter { it.matches(state) })
+            assertEquals(profile.conversation, state.conversationEnabled())
+        }
+        model.setCustomEq(100, 100, 100)
+        assertFalse(ListeningProfile.Voices.matches(model.uiState.value))
+        val max = demoState.copy(capabilities = setOf(Capability.LISTENING_MODE))
+        assertFalse(ListeningProfile.Commute.supported(max))
+        assertTrue(ListeningProfile.Focus.supported(max))
+        assertNull(model.nearbySignal())
+    }
+
+    @Test fun historySkipsMissingAndStaleSamplesAndGroupsByQuarterHour() {
+        val store = ListeningStore(null, "demo")
+        val item = DashboardBattery(DeviceArtKind.Case, R.string.andpop_case, 72, false, estimated = true)
+        store.record(listOf(item.copy(lastSeen = true), item.copy(level = null)), 1L)
+        assertTrue(store.readings(item.art).isEmpty())
+        store.record(listOf(item), 2L)
+        store.record(listOf(item.copy(level = 70)), 3L)
+        store.record(listOf(item.copy(level = 69)), 900_000L)
+        assertEquals(listOf(Reading(3L, 70, true), Reading(900_000L, 69, true)), store.readings(item.art))
+        assertTrue(store.readings(DeviceArtKind.Left).isEmpty())
+        store.record(listOf(item), 8 * 86_400_000L)
+        assertEquals(1, store.readings(item.art).size)
+    }
+
+    @Test fun rulesAreScopedAndRunOnlyOncePerMatchingMinute() {
+        val prefs = context.getSharedPreferences("listening_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        val monday = LocalDateTime.of(2026, 12, 7, 8, 15)
+        val rule = Routine("Morning", 495, 31, ListeningProfile.Commute, true)
+        assertFalse(rule.matches(5, 495))
+        assertFalse(rule.copy(enabled = false).matches(0, 495))
+        assertTrue(rule.overlaps(rule.copy(days = 1)))
+        assertFalse(rule.overlaps(rule.copy(days = 96)))
+        ListeningStore(prefs, "first").save(listOf(rule))
+        assertTrue(ListeningStore(prefs, "second").routines.isEmpty())
+        val restored = ListeningStore(prefs, "first")
+        assertEquals(listOf(rule), restored.routines)
+        val calls = mutableListOf<ListeningProfile>()
+        restored.runDue(monday.minusMinutes(1)) { calls.add(it) }
+        restored.runDue(monday) { calls.add(it) }
+        ListeningStore(prefs, "first").runDue(monday.plusSeconds(30)) { calls.add(it) }
+        assertEquals(listOf(ListeningProfile.Commute), calls)
+    }
+
+    @Test fun soundTabAppliesProfileAndDisconnectReturnsToDevice() {
+        val model = AirPodsViewModel().apply { activateDemoMode() }
+        val stack = mutableStateListOf<Screen>(Screen.Dashboard)
+        compose.setContent {
+            LibrePodsTheme(darkTheme = true, m3eEnabled = true) {
+                AppNavGraph(backStack = stack, airPodsViewModel = model)
+            }
+        }
+        compose.onNodeWithText(context.getString(R.string.andpop_sound)).performClick()
+        compose.onNodeWithText(context.getString(R.string.tool_focus)).performScrollTo().performClick().assertIsSelected()
+        compose.runOnIdle {
+            assertEquals(listOf(Screen.Dashboard, Screen.Sound), stack.toList())
+            assertTrue(ListeningProfile.Focus.matches(model.uiState.value))
+            model.setDemoMode(false)
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(listOf(Screen.Dashboard), stack.toList()) }
+        compose.onNodeWithText(context.getString(R.string.andpop_sound)).assertDoesNotExist()
+    }
+}

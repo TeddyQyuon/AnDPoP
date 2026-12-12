@@ -6,6 +6,8 @@
 
 | Area | In 2.0.0 | Still to do |
 | --- | --- | --- |
+| Wallpaper gallery (feature branch) | Nine bundled scenes, system photo picker, private cropped photo per profile, battery panel opacity, Settings search and Device / Sound / Settings navigation. | Check picker cancellation, rotation, contrast and large text on a phone. |
+| Listening tools (feature branch) | Sound applies Balanced, Focus, Commute or Voices with capability checks. Find shows recent verified Bluetooth signal for the whole device. History retains local quarter-hour readings, grouped by component. Routines support editing, schedule preview and Run now. | Confirm device commands and signal with paired hardware. History and scheduled profiles run only with the app in the foreground and a connected device. |
 | Color system | Seven themes from one tonal scale, one choice for light and dark, migration from `andpop_dark_tint` (decision 10). Tonal surfaces replace the glass panels. | |
 | Dashboard | Top bar with mark, account and settings buttons. Hero card with battery cells, refresh and Battery details. Sliding listening-mode control. Sound, AirPods controls, press-and-hold tiles, About. Disconnected state with Reconnect, pairing guide with "Try demo mode", loading skeleton while service binds, two-pane detail layout at ≥ 840 dp. Restyled battery sheet. | |
 | Settings | Live appearance previews, color swatches, grouped rows with icons, overlay-permission banner, volume slider, connection chips (decision 3), privacy summary, credits, app version (7-tap unlock), Developer options (decision 4), collapsible phone information, trademark notice. | |

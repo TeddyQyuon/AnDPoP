@@ -33,7 +33,6 @@ import me.kavishdevar.librepods.presentation.MaterialIcons
 import me.kavishdevar.librepods.presentation.components.StyledIconButton
 import me.kavishdevar.librepods.presentation.components.StyledScaffold
 import me.kavishdevar.librepods.presentation.screens.AndpopDashboard
-import me.kavishdevar.librepods.presentation.screens.DashboardDeviceControl
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LocalAndpopPalette
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
@@ -134,7 +133,10 @@ internal fun NavigationRoot(
                     onDeviceControl = { control ->
                         backStack.add(control.destination())
                     },
-                    onAppSettings = { backStack.add(Screen.AppSettings) },
+                    onAppSettings = {
+                        while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                        backStack.add(Screen.AppSettings)
+                    },
                     onTroubleshooting = { backStack.add(Screen.Troubleshooting) },
                 )
             }
