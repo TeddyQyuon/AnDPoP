@@ -163,7 +163,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     var localMac = ""
     lateinit var aacpManager: AACPManager
     lateinit var attManager: ATTManagerv2
-    var airpodsInstance: AirPodsInstance? = null
+    @Volatile var airpodsInstance: AirPodsInstance? = null
     var cameraActive = false
     private var disconnectedBecauseReversed = false
     private var otherDeviceTookOver = false
@@ -689,6 +689,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     BluetoothConnectionManager.aacpSocket = null
                     attManager.disconnected()
                     BluetoothConnectionManager.attSocket = null
+                    updateNoiseControlWidget()
+                    updateBatteryWidget()
                 }
             }
         }
@@ -898,6 +900,9 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
             override fun onControlCommandReceived(controlCommand: ByteArray) {
                 val command = AACPManager.ControlCommand.fromByteArray(controlCommand)
+                if (command.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION.value) {
+                    updateNoiseControlWidget()
+                }
                 if (command.identifier == AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value) {
                     ancNotification.setStatus(byteArrayOf(command.value.takeIf { it.isNotEmpty() }
                         ?.get(0) ?: 0x00.toByte()))
@@ -1046,6 +1051,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     )
                     if (device != null) setMetadatas(device!!)
                 }
+                updateNoiseControlWidget()
+                updateNotificationContent(true, deviceInformation.name, batteryNotification.getBattery())
                 sendBroadcast(
                     Intent(AirPodsNotifications.AIRPODS_INFORMATION_UPDATED).setPackage(
                         packageName
@@ -1886,20 +1893,33 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         sendBatteryNotification()
     }
 
+    internal fun listeningModes(): List<Int> {
+        val off = aacpManager.getControlCommandStatus(AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION)
+            ?.value?.firstOrNull()?.toInt()
+        return ListeningModeCycle.supported(
+            BluetoothConnectionManager.aacpSocket?.isConnected == true,
+            airpodsInstance?.model?.capabilities.orEmpty(),
+            if (off == 1 || off == 2) off == 1 else sharedPreferences.getBoolean("off_listening_mode", true),
+        )
+    }
+
+    internal fun selectListeningMode(mode: Int): Boolean =
+        mode in listeningModes() && aacpManager.sendControlCommand(
+            AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value, mode)
+
+    internal fun cycleListeningMode(current: Int) {
+        val modes = listeningModes()
+        if (modes.isNotEmpty()) selectListeningMode(modes[(modes.indexOf(current) + 1) % modes.size])
+    }
+
     fun updateNoiseControlWidget() {
-        val allowOffModeValue =
-            aacpManager.controlCommandStatusList.find { it.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION }
-        val allowOffMode =
-            allowOffModeValue?.value?.takeIf { it.isNotEmpty() }?.get(0) == 0x01.toByte() ||
-                sharedPreferences.getBoolean("off_listening_mode", true)
-        val caps = airpodsInstance?.model?.capabilities
-        val adaptiveSupported = caps == null || Capability.ADAPTIVE_AUDIO in caps
+        val modes = listeningModes()
         me.kavishdevar.librepods.presentation.widgets.WidgetStateStore.saveNoiseControl(
             context = this,
-            connected = BluetoothConnectionManager.aacpSocket?.isConnected == true,
+            connected = modes.isNotEmpty(),
             currentMode = ancNotification.status,
-            offAllowed = allowOffMode,
-            adaptiveSupported = adaptiveSupported,
+            offAllowed = ListeningModeCycle.OFF in modes,
+            adaptiveSupported = ListeningModeCycle.ADAPTIVE in modes,
         )
         CoroutineScope(Dispatchers.Default).launch {
             runCatching {
@@ -1922,7 +1942,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (activeConnected) {
             val title = AirPodsNotificationFormatter.formatTitle(this, airpodsName ?: config.deviceName)
             val caseReading = caseBatteryState.value.current(SystemClock.elapsedRealtime())
-            val mode = ancNotification.status.takeIf { aacpConnected }
+            val canSwitchMode = listeningModes().isNotEmpty()
+            val mode = ancNotification.status.takeIf { canSwitchMode }
             val subtitle = AirPodsNotificationFormatter.formatStatusSubtitle(this, mode)
             val summary = AirPodsNotificationFormatter.formatBatterySummary(
                 context = this,
@@ -1930,8 +1951,6 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 caseReading = caseReading,
                 caseCurrent = caseReading != null,
             )
-            val caps = airpodsInstance?.model?.capabilities
-            val canSwitchMode = aacpConnected && (caps == null || Capability.LISTENING_MODE in caps)
             val key = "conn|$title|$subtitle|$summary|$canSwitchMode|$disconnectedBecauseReversed"
             if (key == lastNotificationKey) return
             lastNotificationKey = key
@@ -2347,22 +2366,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 otherDeviceTookOver = false
                 takeOver("music", manualTakeOverAfterReversed = true)
             }
-            ACTION_CYCLE_LISTENING_MODE -> {
-                if (BluetoothConnectionManager.aacpSocket?.isConnected == true) {
-                    val allowOffModeValue =
-                        aacpManager.controlCommandStatusList.find { it.identifier == AACPManager.Companion.ControlCommandIdentifiers.ALLOW_OFF_OPTION }
-                    val allowOffMode =
-                        allowOffModeValue?.value?.takeIf { it.isNotEmpty() }?.get(0) == 0x01.toByte() ||
-                            sharedPreferences.getBoolean("off_listening_mode", true)
-                    val caps = airpodsInstance?.model?.capabilities
-                    val adaptiveSupported = caps == null || Capability.ADAPTIVE_AUDIO in caps
-                    val nextMode = ListeningModeCycle.next(ancNotification.status, allowOffMode, adaptiveSupported)
-                    aacpManager.sendControlCommand(
-                        AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value,
-                        nextMode,
-                    )
-                }
-            }
+            ACTION_CYCLE_LISTENING_MODE -> cycleListeningMode(ancNotification.status)
         }
 
         return START_STICKY

@@ -46,6 +46,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import me.kavishdevar.librepods.data.ControlCommandRepository
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -293,16 +296,10 @@ fun NewControlCenterDialogContent(
     var currentAncMode by remember { mutableStateOf(NoiseControlMode.TRANSPARENCY) }
     var isConvAwarenessEnabled by remember { mutableStateOf(false) }
 
-    val isOffModeEnabled = remember { sharedPreferences.getBoolean("off_listening_mode", true) }
-    val adaptiveSupported = remember(service) {
-        val caps = service?.airpodsInstance?.model?.capabilities
-        caps == null || Capability.ADAPTIVE_AUDIO in caps
-    }
-    val availableModes = remember(isOffModeEnabled, adaptiveSupported) {
-        ListeningModeCycle.available(isOffModeEnabled, adaptiveSupported).mapNotNull { id ->
-            NoiseControlMode.entries.getOrNull(id - 1)
-        }
-    }
+    val awareness = AACPManager.Companion.ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG
+    var modes by remember(service) { mutableStateOf(service?.listeningModes().orEmpty()) }
+    val availableModes = modes.mapNotNull { NoiseControlMode.entries.getOrNull(it - 1) }
+    val supportsConversation = Capability.CONVERSATION_AWARENESS in service?.airpodsInstance?.model?.capabilities.orEmpty()
 
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     val maxVolume = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) }
@@ -317,8 +314,14 @@ fun NewControlCenterDialogContent(
     )
 
     DisposableEffect(service, availableModes) {
+        val repo = service?.let { ControlCommandRepository(it.aacpManager) }
+        val observer = repo?.observe(awareness) { data ->
+            isConvAwarenessEnabled = data.firstOrNull()?.toInt() == 1
+        }
         val ancReceiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                modes = if (intent.action == AirPodsNotifications.AIRPODS_DISCONNECTED) emptyList()
+                    else service?.listeningModes().orEmpty()
                 if (intent.action == AirPodsNotifications.ANC_DATA && service != null) {
                     val newModeOrdinal = intent.getIntExtra("data", ListeningModeCycle.TRANSPARENCY) - 1
                     val newMode = NoiseControlMode.entries.getOrElse(newModeOrdinal) { NoiseControlMode.TRANSPARENCY }
@@ -326,7 +329,10 @@ fun NewControlCenterDialogContent(
                 }
             }
         }
-        val filter = IntentFilter(AirPodsNotifications.ANC_DATA)
+        val filter = IntentFilter(AirPodsNotifications.ANC_DATA).apply {
+            addAction(AirPodsNotifications.AIRPODS_DISCONNECTED)
+            addAction(AirPodsNotifications.AIRPODS_INFORMATION_UPDATED)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.registerReceiver(ancReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -337,10 +343,11 @@ fun NewControlCenterDialogContent(
             val initialModeOrdinal = it.getANC().minus(1)
             val initialMode = NoiseControlMode.entries.getOrElse(initialModeOrdinal) { NoiseControlMode.TRANSPARENCY }
             currentAncMode = if (initialMode in availableModes) initialMode else NoiseControlMode.TRANSPARENCY
-            isConvAwarenessEnabled = sharedPreferences.getBoolean("conversation_awareness", true)
+            isConvAwarenessEnabled = repo?.getValue(awareness)?.firstOrNull()?.toInt() == 1
         }
 
         onDispose {
+            if (observer != null) repo?.remove(awareness, observer)
             context.unregisterReceiver(ancReceiver)
         }
     }
@@ -387,7 +394,7 @@ fun NewControlCenterDialogContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (service != null) {
+        if (service != null && availableModes.isNotEmpty()) {
             Spacer(modifier = Modifier.weight(1f))
 
             Column(
@@ -467,11 +474,7 @@ fun NewControlCenterDialogContent(
                             availableModes = availableModes,
                             selectedMode = currentAncMode,
                             onModeSelected = { newMode ->
-                                service.aacpManager.sendControlCommand(
-                                    identifier = AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value,
-                                    value = newMode.ordinal + 1,
-                                )
-                                currentAncMode = newMode
+                                if (service.selectListeningMode(newMode.ordinal + 1)) currentAncMode = newMode
                             },
                             modifier = Modifier.fillMaxWidth(0.88f),
                         )
@@ -520,50 +523,46 @@ fun NewControlCenterDialogContent(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.width(24.dp))
+                            if (supportsConversation) {
+                                Spacer(modifier = Modifier.width(24.dp))
 
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(IconAreaSize)
-                                        .clip(CircleShape)
-                                        .background(if (isConvAwarenessEnabled) palette.pc else palette.s2)
-                                        .clickable(
-                                            onClick = {
-                                                val newState = !isConvAwarenessEnabled
-                                                service.aacpManager.sendControlCommand(
-                                                    identifier = AACPManager.Companion.ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG.value,
-                                                    value = newState,
-                                                )
-                                                isConvAwarenessEnabled = newState
-                                            },
-                                            indication = null,
-                                            interactionSource = remember { MutableInteractionSource() },
-                                        ),
-                                    contentAlignment = Alignment.Center,
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Icon(
-                                        imageVector = AndpopIcons.Chat,
-                                        contentDescription = convLabel,
-                                        tint = if (isConvAwarenessEnabled) palette.onPc else palette.on2,
-                                        modifier = Modifier.size(30.dp),
+                                    Box(
+                                        modifier = Modifier
+                                            .size(IconAreaSize)
+                                            .clip(CircleShape)
+                                            .background(if (isConvAwarenessEnabled) palette.pc else palette.s2)
+                                            .toggleable(value = isConvAwarenessEnabled, role = Role.Switch) { enabled ->
+                                                if (Capability.CONVERSATION_AWARENESS in service.airpodsInstance?.model?.capabilities.orEmpty() &&
+                                                    service.listeningModes().isNotEmpty()) {
+                                                    service.aacpManager.sendControlCommand(awareness.value, enabled)
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = AndpopIcons.Chat,
+                                            contentDescription = convLabel,
+                                            tint = if (isConvAwarenessEnabled) palette.onPc else palette.on2,
+                                            modifier = Modifier.size(30.dp),
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+
+                                    Text(
+                                        text = convLabel,
+                                        color = palette.on,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 14.sp,
                                     )
                                 }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                Text(
-                                    text = convLabel,
-                                    color = palette.on,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 14.sp,
-                                )
                             }
                         }
                     }
@@ -572,7 +571,7 @@ fun NewControlCenterDialogContent(
         } else {
             Spacer(modifier = Modifier.weight(1f))
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(stringResource(R.string.andpop_loading), color = palette.on)
+                Text(stringResource(if (service == null) R.string.andpop_loading else R.string.andpop_not_connected), color = palette.on)
             }
             Spacer(modifier = Modifier.weight(1f))
         }

@@ -288,6 +288,15 @@ class ListeningRegressionTest {
         assertEquals(150f to 150f, overscan(bitmap, 300f, 100f, 2f))
     }
 
+    @Test fun systemActionsRecheckConnectionAndSupportedModes() {
+        val modes = me.kavishdevar.librepods.data.ListeningModeCycle
+        val all = setOf(Capability.LISTENING_MODE, Capability.ADAPTIVE_AUDIO)
+        assertTrue(modes.supported(false, all, true).isEmpty())
+        assertTrue(modes.supported(true, emptySet(), true).isEmpty())
+        assertEquals(listOf(3, 2), modes.supported(true, setOf(Capability.LISTENING_MODE), false))
+        assertEquals(listOf(1, 3, 4, 2), modes.supported(true, all, true))
+    }
+
     @Test fun profilesReflectDeviceStateAndRespectCapabilities() {
         val model = AirPodsViewModel()
         assertFalse(ListeningProfile.Focus.applyTo(model))

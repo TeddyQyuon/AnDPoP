@@ -198,7 +198,7 @@ private fun ReadingChart(points: List<Reading>, part: Pair<DeviceArtKind, Int>, 
                 Slider(index.toFloat(), { index = it.roundToInt() }, Modifier.semantics {
                     contentDescription = label
                     stateDescription = reading
-                },
+                }.heightIn(min = 48.dp),
                     valueRange = 0f..points.lastIndex.toFloat(), steps = points.size - 2)
             }
         }

@@ -56,7 +56,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import me.kavishdevar.librepods.MainActivity
-import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.data.ListeningModeCycle
 import me.kavishdevar.librepods.presentation.theme.resolveSavedAndpopPalette
 import me.kavishdevar.librepods.services.ServiceManager
@@ -81,10 +80,7 @@ class SetListeningModeAction : ActionCallback {
             Log.w("NoiseControlWidget", "Service unavailable for mode switch")
             return
         }
-        service.aacpManager.sendControlCommand(
-            AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE.value,
-            mode.toByte(),
-        )
+        if (!service.selectListeningMode(mode)) service.updateNoiseControlWidget()
     }
 }
 

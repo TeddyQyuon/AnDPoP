@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -565,7 +566,7 @@ private fun VolumeSliderRow(
             Text(stringResource(R.string.andpop_percent_value, value.roundToInt()), color = palette.pri, style = AndpopType.section)
         }
         Slider(
-            modifier = Modifier.semantics { contentDescription = label },
+            modifier = Modifier.semantics { contentDescription = label }.heightIn(min = 48.dp),
             value = value.coerceIn(10f, 85f),
             onValueChange = { raw ->
                 val snapped = if (abs(raw - 44f) <= 2.5f) 44f else raw

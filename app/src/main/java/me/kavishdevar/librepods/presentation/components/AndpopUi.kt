@@ -167,6 +167,7 @@ internal fun AndpopRow(
 ) {
     val palette = LocalAndpopPalette.current
     val large = LocalDensity.current.fontScale >= 1.6f
+    val stackValue = large || value.orEmpty().length > 14
     val tap = if (onClick != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp).clip(shape).background(palette.s1.copy(alpha = .78f)).then(tap)
@@ -178,9 +179,9 @@ internal fun AndpopRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, color = palette.on, style = AndpopType.body)
             if (!supporting.isNullOrBlank()) Text(supporting, color = palette.on2, style = AndpopType.supporting)
-            if (large && !value.isNullOrBlank()) Text(value, color = palette.on2, style = AndpopType.supporting)
+            if (stackValue && !value.isNullOrBlank()) Text(value, color = palette.on2, style = AndpopType.supporting)
         }
-        if (!large && !value.isNullOrBlank()) {
+        if (!stackValue && !value.isNullOrBlank()) {
             Text(
                 value, Modifier.widthIn(max = 180.dp), color = palette.on2, style = AndpopType.value,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -652,7 +653,7 @@ internal fun AndpopSliderRow(
                 modifier = Modifier.weight(1f).semantics {
                     contentDescription = title
                     stateDescription = valueText
-                },
+                }.heightIn(min = 48.dp),
                 colors = SliderDefaults.colors(
                     thumbColor = palette.pri,
                     activeTrackColor = palette.pri,
