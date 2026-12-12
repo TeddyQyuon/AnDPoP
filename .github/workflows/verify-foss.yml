@@ -52,3 +52,5 @@ jobs:
           name: ui-screenshots
           path: app/build/outputs/connected_android_test_additional_output/
           if-no-files-found: warn
+      - name: Verify Play debug APK and bundle separately
+        run: bash ./gradlew :app:assemblePlayDebug :app:bundlePlayDebug --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
