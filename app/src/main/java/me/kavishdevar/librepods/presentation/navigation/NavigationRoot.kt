@@ -21,6 +21,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -48,7 +51,16 @@ internal fun NavigationRoot(
     accountViewModel: AccountViewModel? = null,
     onAccount: () -> Unit = {},
 ) {
-    val backStack = remember {
+    // Keep Settings and its ActivityResult registration alive across configuration
+    // changes. Never restore device commands or skip first-run onboarding.
+    val backStack = rememberSaveable(saver = Saver<SnapshotStateList<Screen>, Boolean>(
+        save = { it.lastOrNull() == Screen.AppSettings },
+        restore = { settings ->
+            if (settings && !showOnboarding && !showReleaseNotes)
+                mutableStateListOf<Screen>(Screen.Dashboard, Screen.AppSettings)
+            else null
+        },
+    )) {
         mutableStateListOf(
             when {
                 showOnboarding -> Screen.Onboarding

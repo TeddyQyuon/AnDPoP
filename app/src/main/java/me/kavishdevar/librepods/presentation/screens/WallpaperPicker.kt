@@ -14,6 +14,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalConfiguration
+import android.net.Uri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,10 +42,31 @@ import kotlin.math.roundToInt
 @Composable
 internal fun WallpaperPicker() {
     val art = LocalLandscape.current ?: return
+    key(art.owner) { ProfilePicker(art) }
+}
+
+private val frameSaver = listSaver<Framing, Float>(
+    save = { listOf(it.zoom, it.x, it.y) },
+    restore = { Framing(it[0], it[1], it[2]) },
+)
+
+@Composable
+private fun ProfilePicker(art: Landscape) {
     val p = LocalAndpopPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var draft by remember(art) { mutableStateOf<Bitmap?>(null) }
+    // Persist only a temporary picker reference and numeric crop, never bitmap bytes.
+    var launchedBy by rememberSaveable { mutableStateOf<String?>(null) }
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var framing by rememberSaveable(stateSaver = frameSaver) { mutableStateOf(Framing()) }
+    var decoded by remember(source) { mutableStateOf<Bitmap?>(null) }
+    val draft = if (editing) art.photo else decoded
+    fun close() {
+        editing = false
+        source = null
+        decoded = null
+    }
     var confirm by remember(art) { mutableStateOf(false) }
     var busy by remember(art) { mutableStateOf(false) }
     fun process(action: suspend () -> Unit) {
@@ -52,19 +79,35 @@ internal fun WallpaperPicker() {
         }
     }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) process { draft = importImage(context, uri) }
+        if (uri != null && launchedBy == art.owner) {
+            framing = Framing()
+            source = uri.toString()
+        }
+        launchedBy = null
     }
+    LaunchedEffect(source) {
+        val uri = source ?: return@LaunchedEffect
+        try {
+            decoded = importImage(context, Uri.parse(uri))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            close()
+            Toast.makeText(context, R.string.scene_error, Toast.LENGTH_LONG).show()
+        }
+    }
+    val loading = busy || (source != null && decoded == null)
     fun choose(scene: Scene) = art.select(scene)
     FilledTonalButton(
-        onClick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
-        enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        onClick = { launchedBy = art.owner; picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+        enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
         shape = RoundedCornerShape(16.dp),
     ) {
         Icon(AndpopIcons.Grid, null)
         Text(stringResource(R.string.scene_choose), Modifier.weight(1f).padding(horizontal = 12.dp))
         Icon(AndpopIcons.Plus, null)
     }
-    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     art.photo?.let { bitmap ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).selectable(art.scene == Scene.Photo) { choose(Scene.Photo) }.padding(6.dp),
@@ -73,10 +116,10 @@ internal fun WallpaperPicker() {
                 Text(stringResource(R.string.scene_photo), Modifier.weight(1f).padding(start = 8.dp), style = AndpopType.bodySmall)
                 if (art.scene == Scene.Photo) Icon(AndpopIcons.Check, null, tint = p.pri)
             }
-            IconButton(onClick = { draft = bitmap }, enabled = !busy) {
+            IconButton(onClick = { framing = art.crop; editing = true }, enabled = !loading) {
                 Icon(AndpopIcons.Tune, stringResource(R.string.scene_edit))
             }
-            IconButton(onClick = { confirm = true }, enabled = !busy) {
+            IconButton(onClick = { confirm = true }, enabled = !loading) {
                 Icon(AndpopIcons.Trash, stringResource(R.string.scene_remove))
             }
         }
@@ -111,7 +154,8 @@ internal fun WallpaperPicker() {
     }
     Text(stringResource(R.string.scene_opacity, (art.opacity * 100).roundToInt()),
         Modifier.padding(top = 15.dp), color = p.on, style = AndpopType.bodySmall)
-    Slider(value = art.opacity, onValueChange = { art.opacity = it }, valueRange = .10f.. .95f,
+    val opacityLabel = stringResource(R.string.scene_opacity_label)
+    Slider(modifier = Modifier.semantics { contentDescription = opacityLabel }, value = art.opacity, onValueChange = { art.opacity = it }, valueRange = .10f.. .95f,
         steps = 16, onValueChangeFinished = art::saveOpacity)
     if (confirm) AlertDialog(onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.scene_remove)) },
@@ -119,14 +163,16 @@ internal fun WallpaperPicker() {
         confirmButton = { TextButton(onClick = { art.remove(); confirm = false }) { Text(stringResource(R.string.scene_remove)) } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
     draft?.let { bitmap ->
-        var framing by remember(bitmap) { mutableStateOf(if (bitmap === art.photo) art.crop else Framing()) }
-        Dialog(onDismissRequest = { if (!busy) draft = null }) {
+        val config = LocalConfiguration.current
+        val ratio = config.screenWidthDp.coerceAtMost(560).toFloat() / config.screenHeightDp.coerceAtLeast(1)
+        val zoomLabel = stringResource(R.string.scene_zoom)
+        Dialog(onDismissRequest = { if (!busy) close() }) {
             Surface(shape = RoundedCornerShape(26.dp), color = p.s1) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(19.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(stringResource(R.string.scene_edit), style = AndpopType.title)
                     Text(stringResource(R.string.scene_drag), Modifier.padding(vertical = 10.dp), style = AndpopType.bodySmall)
-                    FramedPhoto(bitmap, framing, Modifier.height(328.dp).aspectRatio(.48f).clip(RoundedCornerShape(19.dp))
+                    FramedPhoto(bitmap, framing, Modifier.widthIn(max = 340.dp).heightIn(max = 328.dp).aspectRatio(ratio.coerceIn(.3f, 3f)).clip(RoundedCornerShape(19.dp))
                         .pointerInput(bitmap) {
                             detectTransformGestures { _, pan, scale, _ ->
                                 val zoom = (framing.zoom * scale).coerceIn(1f,3f)
@@ -136,14 +182,21 @@ internal fun WallpaperPicker() {
                                     if (dy > .5f) (framing.y + pan.y / dy).coerceIn(-1f,1f) else 0f)
                             }
                         })
-                    Slider(value = framing.zoom, onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Slider(modifier = Modifier.semantics { contentDescription = zoomLabel }, value = framing.zoom, onValueChange = { framing = framing.copy(zoom = it) }, valueRange = 1f..3f)
+                    val axes = listOf(R.string.scene_pan_x to framing.x, R.string.scene_pan_y to framing.y)
+                    axes.forEachIndexed { i, (label, position) ->
+                        val title = stringResource(label)
+                        Text(title, style = AndpopType.caption)
+                        Slider(position, { framing = if (i == 0) framing.copy(x = it) else framing.copy(y = it) },
+                            Modifier.semantics { contentDescription = title }, valueRange = -1f..1f)
+                    }
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         TextButton(onClick = { framing = Framing() }) { Text(stringResource(R.string.reset)) }
-                        Button(enabled = !busy, onClick = { process { art.save(bitmap, framing); draft = null } }) {
+                        Button(enabled = !busy, onClick = { process { art.save(bitmap, framing); close() } }) {
                             Text(stringResource(R.string.scene_use))
                         }
                     }
-                    TextButton(enabled = !busy, onClick = { draft = null }) { Text(stringResource(android.R.string.cancel)) }
+                    TextButton(enabled = !busy, onClick = { close() }) { Text(stringResource(android.R.string.cancel)) }
                 }
             }
         }

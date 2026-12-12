@@ -51,9 +51,10 @@ internal data class Framing(val zoom: Float = 1f, val x: Float = 0f, val y: Floa
 internal class Landscape(context: Context, val owner: String) {
     private val prefs = context.getSharedPreferences("scene_" + owner, Context.MODE_PRIVATE)
     private val file = AtomicFile(File(context.noBackupFilesDir, "wallpaper_" + owner))
+    private var revision = 0
     var scene by mutableStateOf(Scene.entries.firstOrNull { it.name == prefs.getString("scene", "") } ?: Scene.Fjord)
         private set
-    var opacity by mutableFloatStateOf(prefs.getFloat("glass", .35f))
+    var opacity by mutableFloatStateOf(prefs.getFloat("glass", .35f).coerceIn(.1f, .95f))
     var photo by mutableStateOf<Bitmap?>(null)
         private set
     var crop by mutableStateOf(Framing(prefs.getFloat("z",1f), prefs.getFloat("x",0f), prefs.getFloat("y",0f)))
@@ -64,9 +65,11 @@ internal class Landscape(context: Context, val owner: String) {
     }
     fun saveOpacity() = prefs.edit().putFloat("glass", opacity).apply()
     suspend fun load() {
+        val before = revision
         val saved = withContext(Dispatchers.IO) {
             runCatching { file.openRead().use { BitmapFactory.decodeStream(it) } }.getOrNull()
         }
+        if (revision != before) return
         if (photo == null) photo = saved
         if (photo == null && scene == Scene.Photo) select(Scene.Fjord)
     }
@@ -81,13 +84,17 @@ internal class Landscape(context: Context, val owner: String) {
                 throw e
             }
         }
+        revision++
         photo = bitmap
         crop = framing
         prefs.edit().putFloat("z",crop.zoom).putFloat("x",crop.x).putFloat("y",crop.y).apply()
         select(Scene.Photo)
     }
     fun remove() {
+        revision++
         file.delete()
+        crop = Framing()
+        prefs.edit().remove("z").remove("x").remove("y").apply()
         photo = null
         if (scene == Scene.Photo) select(Scene.Fjord)
     }
